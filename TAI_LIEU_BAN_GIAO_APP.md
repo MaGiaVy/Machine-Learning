@@ -7,10 +7,10 @@
 > **Tóm tắt chuẩn v4.1 (True ABSA 5×4 — bắt buộc đọc trước khi code App):**
 > - **Không viết lại code lõi:** Toàn bộ hàm tiền xử lý, model, hiệu chuẩn nhiệt độ, phân loại khiếu nại ngầm và đọc Excel bẩn **đã có sẵn trong package `src/`** ([src/text_cleaner.py](src/text_cleaner.py), [src/labels.py](src/labels.py), [src/modeling.py](src/modeling.py), [src/excel_ingestion.py](src/excel_ingestion.py)). Backend FastAPI chỉ cần `from src... import ...`, tuyệt đối không copy-paste lại regex cũ.
 > - **Tải Weights PhoBERT (~540 MB):** File `models/phobert_absa_v4/phobert_absa_best.pt` nằm trong `.gitignore`. Khi clone repo về làm App, tải `phobert_absa_outputs_v4.zip` tại **[Google Drive của nhóm](https://drive.google.com/drive/folders/17Fgfqa2IFnCnh2ZJzNE0HpobJKnF7PVs)** và giải nén vào `models/phobert_absa_v4/`.
-> - **Checkpoint chính:** `models/phobert_absa_v4/phobert_absa_best.pt` + `calibration.json` (`temps` 5 đầu, `review_budget = 0.15`, `review_conf_threshold = 0.5094`, `MAX_LEN_ABSA = 128`). Trên Windows CPU RAM hẹp, nạp zero-copy bằng `with torch.device('meta'): ...` + `torch.load(..., map_location='cpu', mmap=True, weights_only=True)` + `load_state_dict(..., assign=True)`.
+> - **Checkpoint chính:** `models/phobert_absa_v4/phobert_absa_best.pt` + `calibration.json` (`temps` 5 đầu, `review_budget = 0.15`, `review_conf_threshold = 0.5057`, `MAX_LEN_ABSA = 128`). Trên Windows CPU RAM hẹp, nạp zero-copy bằng `with torch.device('meta'): ...` + `torch.load(..., map_location='cpu', mmap=True, weights_only=True)` + `load_state_dict(..., assign=True)`.
 > - **Fallback nhanh:** `models/baseline_absa_5x4.pkl` (`LinearSVC`, `C=0.5`, dùng chung `models/tfidf_vectorizer.pkl`).
-> - **Chỉ số Test (`N=2,224`, trích từ [models/model_metadata.json](models/model_metadata.json)):** PhoBERT `absa_macro_f1 = 0.8410` vs Baseline `0.7556` (chênh `+0.0857`, 95% Paired Bootstrap CI `[+0.0757, +0.0954]`); `mean_4cls_macro_f1 = 0.7924` vs `0.6895`; `polarity_given_detected = 0.8358`; `review_exact_match = 0.5567` (`55.67%` câu đúng đồng thời cả 5 khía cạnh).
-> - **Cờ kiểm duyệt `needs_review` (ngân sách 15%):** `min_aspect_conf < 0.5094` hoặc `is_no_content` → gắn cờ `15.69%` tập test (`349/2,224` câu), precision bắt lỗi `74.50%`, error recall `26.37%`. *(Không dùng điều kiện mâu thuẫn sao vì 4–5★ có khía cạnh chê chính là khiếu nại ngầm).*
+> - **Chỉ số Test (`N=2,224`, trích từ [models/model_metadata.json](models/model_metadata.json)):** PhoBERT `absa_macro_f1 = 0.8423` vs Baseline `0.7556` (chênh `+0.0869`, 95% Paired Bootstrap CI `[+0.0773, +0.0975]`); `mean_4cls_macro_f1 = 0.7980` vs `0.6895`; `polarity_given_detected = 0.8367`; `review_exact_match = 0.5553` (`55.53%` câu đúng đồng thời cả 5 khía cạnh).
+> - **Cờ kiểm duyệt `needs_review` (ngân sách 15%):** `min_aspect_conf < 0.5057` hoặc `is_no_content` → gắn cờ `15.29%` tập test (`340/2,224` câu), precision bắt lỗi `75.29%`, error recall `25.88%`. *(Không dùng điều kiện mâu thuẫn sao vì 4–5★ có khía cạnh chê chính là khiếu nại ngầm).*
 > - **Cột đầu ra Excel v4.1 (`NB06`):** `Hieu_Nang_Cau_Hinh`, `Man_Hinh_Camera`, `Pin_Sac`, `Gia_Ca_Hau_Mai`, `Thiet_Ke_Tong_Quan`, `Du_Doan_Cam_Xuc` (`Tiêu cực` / `Trung lập` / `Tích cực` / `Hỗn hợp`), `Do_Tu_Tin_Thap_Nhat`, `Khia_Canh_Can_Kiem`, `So_Khia_Canh_Tieu_Cuc`, `Muc_Do_Khieu_Nai_Ngam` (`N/A` / `Không` / `Nhẹ` / `Cao`), `Khieu_Nai_Ngam_4_5_Sao`, `Can_Kiem_Duyet`, `Model_Su_Dung`.
 
 ---
@@ -43,20 +43,20 @@ Trích xuất trực tiếp từ [models/model_metadata.json](models/model_metad
 
 | Chỉ số (Test `N=2,224`) | Baseline TF-IDF (`LinearSVC`, `C=0.5`) | **PhoBERT ABSA v4.0 (`MAX_LEN=128`)** | Chênh lệch ($\Delta$) |
 | :--- | :---: | :---: | :---: |
-| **ABSA Macro F1 (end-to-end)** | `0.7556` | **`0.8410`** | **+0.0857** *(CI 95%: `[+0.0757, +0.0954]`)* |
-| **ABSA Micro F1** | `0.7576` | **`0.8405`** | **+0.0829** |
-| **Mean 4-class Macro F1 (5 khía cạnh)** | `0.6895` | **`0.7924`** | **+0.1029** |
-| **Polarity-given-Detected Macro F1** | `0.7854` | **`0.8358`** | **+0.0504** |
-| **Tập xung đột (`has_conflict`, `n=286`)** | `0.6530` | **`0.7500`** | **+0.0970** |
-| **Tập xung đột có Negative (`n=141`)** | `0.6316` | **`0.7284`** | **+0.0968** |
-| **Review Exact-Match (đúng cả 5 khía cạnh)** | — | **`0.5567` (55.67%)** | *(44.33% câu sai $\ge 1$ khía cạnh)* |
+| **ABSA Macro F1 (end-to-end)** | `0.7556` | **`0.8423`** | **+0.0869** *(CI 95%: `[+0.0773, +0.0975]`)* |
+| **ABSA Micro F1** | `0.7576` | **`0.8417`** | **+0.0841** |
+| **Mean 4-class Macro F1 (5 khía cạnh)** | `0.6895` | **`0.7980`** | **+0.1085** |
+| **Polarity-given-Detected Macro F1** | `0.7854` | **`0.8367`** | **+0.0513** |
+| **Tập xung đột (`has_conflict`, `n=286`)** | `0.6530` | **`0.7481`** | **+0.0951** |
+| **Tập xung đột có Negative (`n=141`)** | `0.6316` | **`0.7248`** | **+0.0932** |
+| **Review Exact-Match (đúng cả 5 khía cạnh)** | — | **`0.5553` (55.53%)** | *(44.47% câu sai $\ge 1$ khía cạnh)* |
 
 **F1 4 lớp theo từng khía cạnh (PhoBERT vs Baseline):**
-- `PERF_FEAT (absa_0)`: **`0.7592`** vs `0.6427` *(Negative F1: `0.8797`)*
-- `SCREEN_CAM (absa_1)`: **`0.8335`** vs `0.7309` *(Negative F1: `0.8371`)*
-- `BATTERY (absa_2)`: **`0.8088`** vs `0.7251` *(Negative F1: `0.8765`)*
-- `PRICE_SER (absa_3)`: **`0.8235`** vs `0.7421` *(Negative F1: `0.7192`)*
-- `DESIGN_GEN (absa_4)`: **`0.7370`** vs `0.6068` *(Negative F1: `0.7469`)*
+- `PERF_FEAT (absa_0)`: **`0.7723`** vs `0.6427`
+- `SCREEN_CAM (absa_1)`: **`0.8345`** vs `0.7309`
+- `BATTERY (absa_2)`: **`0.8180`** vs `0.7251`
+- `PRICE_SER (absa_3)`: **`0.8268`** vs `0.7421`
+- `DESIGN_GEN (absa_4)`: **`0.7381`** vs `0.6068`
 
 ---
 

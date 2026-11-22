@@ -4,71 +4,69 @@
   "max_len": 128,
   "calibration": {
     "temps": [
-      0.766772,
-      0.648832,
-      0.614807,
-      0.778183,
-      0.745168
+      0.737698,
+      0.67132,
+      0.575145,
+      0.768413,
+      0.739686
     ],
-    "low_conf_threshold": 0.75,
-    "calib_review_precision": 0.6101,
-    "calib_review_fpr": 0.3899,
     "review_budget": 0.15,
-    "review_conf_threshold": 0.5094,
-    "calib_budget_precision": 0.7333,
-    "calib_budget_error_recall": 0.234
+    "review_conf_threshold": 0.5057,
+    "calib_budget_precision": 0.7556,
+    "calib_budget_error_recall": 0.2313
   },
   "needs_review_test": {
     "review_budget": 0.15,
-    "review_conf_threshold": 0.5094,
-    "test_flag_rate": 0.1569,
-    "test_error_rate": 0.4433,
-    "test_precision": 0.745,
-    "test_error_recall": 0.2637
+    "review_conf_threshold": 0.5057,
+    "test_flag_rate": 0.1529,
+    "test_error_rate": 0.4447,
+    "test_precision": 0.7529,
+    "test_error_recall": 0.2588
   },
   "note_seed": "Paired bootstrap CI chi phan anh dao dong mau test (1 seed huan luyen = 42).",
   "phobert_absa_v4": {
     "backbone": "vinai/phobert-base-v2",
-    "absa_micro_f1": 0.8405,
-    "absa_macro_f1": 0.841,
-    "mean_4cls_macro_f1": 0.7924,
+    "absa_micro_f1": 0.8417,
+    "absa_macro_f1": 0.8423,
+    "mean_4cls_macro_f1": 0.798,
     "per_aspect_4cls_f1": [
-      0.7592,
-      0.8335,
-      0.8088,
-      0.8235,
-      0.737
+      0.7723,
+      0.8345,
+      0.818,
+      0.8268,
+      0.7381
     ],
-    "polarity_given_detected_macro_f1": 0.8358,
+    "polarity_given_detected_macro_f1": 0.8367,
     "majority_4cls_macro_f1": 0.1693,
     "all1_presence_macro_f1": 0.6789,
-    "conflict_absa_macro_f1": 0.75,
-    "conflict_with_neg_absa_macro_f1": 0.7284,
+    "conflict_absa_macro_f1": 0.7481,
+    "conflict_with_neg_absa_macro_f1": 0.7248,
     "paired_bootstrap_ci_vs_baseline": {
       "metric": "absa_macro_f1",
       "n_boot": 1000,
-      "a_mean": 0.841,
+      "a_mean": 0.8422,
       "a_ci95": [
-        0.8311,
-        0.8504
+        0.8323,
+        0.8515
       ],
       "b_mean": 0.7553,
       "b_ci95": [
         0.7442,
         0.7657
       ],
-      "diff_mean": 0.0857,
+      "diff_mean": 0.0869,
       "diff_ci95": [
-        0.0757,
-        0.0954
+        0.0773,
+        0.0975
       ]
     },
     "silent_complaint_dist_test": {
-      "Không": 947,
+      "Không": 960,
       "N/A": 827,
-      "Nhẹ": 242,
-      "Cao": 208
-    }
+      "Nhẹ": 231,
+      "Cao": 206
+    },
+    "review_exact_match": 0.5553
   },
   "baseline_absa_v4": {
     "absa_micro_f1": 0.7576,
