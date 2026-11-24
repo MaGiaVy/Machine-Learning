@@ -49,7 +49,7 @@ File `models/phobert_absa_v4/phobert_absa_best.pt` (~540 MB) và gói `phobert_a
 
 ## Hạn chế đã biết
 
-- **Neutral yếu:** F1 Neutral 0.37–0.79 theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống. Với bài toán khiếu nại, chỉ số chính là F1 Negative (0.72–0.88).
+- **Neutral yếu:** F1 Neutral 0.41–0.79 theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống. Với bài toán khiếu nại, chỉ số chính là F1 Negative (0.73–0.89).
 - **Một seed huấn luyện (42):** Paired Bootstrap CI chỉ phản ánh dao động mẫu test, không phản ánh dao động huấn luyện. Chênh lệch +0.086 đủ lớn nên kết luận vẫn vững.
 - **`needs_review`:** ngưỡng theo ngân sách ~15% review; chỉ bắt được một phần lỗi (xem `model_metadata.json` -> `needs_review_test`). Không dùng điều kiện mâu thuẫn sao vì sẽ trùng với khiếu nại ngầm.
 - **SHAP (NB05)** giải thích mô hình surrogate LR/TF-IDF, không phải PhoBERT.
