@@ -72,3 +72,8 @@ uploads/
 phobert/
 phobert_absa_eval_v4*.zip
 models/phobert_absa_v4/*.pt
+
+# WebApp runtime exports, feedback logs & build artifacts
+webapp/data/
+webapp/frontend/node_modules/
+webapp/frontend/dist/
