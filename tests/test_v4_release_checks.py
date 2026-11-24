@@ -101,3 +101,104 @@ def test_readme_numbers_match_metadata_and_limitations():
     assert '## hạn chế' in low and '## tải weights' in low
     for kw in ['synthetic', 'seed', 'surrogate', 'neutral', 'dev_pred_phobert']:
         assert kw in low, f'README thiếu nội dung về {kw}'
+
+
+def test_pre_app_text_cleaner_dos_threadsafe_and_pd_na():
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from src.text_cleaner import clean_text, segment_words
+
+    assert clean_text(pd.NA) == ''
+    for payload in ['kg ' * 15000, 'm ' * 15000, 'https://' + '.' * 8000 + 'a', 'foo.com/' + '.' * 8000 + 'a']:
+        t0 = time.perf_counter()
+        _ = clean_text(payload)
+        assert (time.perf_counter() - t0) < 0.5, f'ReDoS/O(N^2) regression on payload len={len(payload)}'
+
+    sample = 'Đặt đơn [ORDER_ID] trải nghiệm tốt nhưng pin tụt nhanh'
+    expected = segment_words(sample)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        results = list(ex.map(lambda _: segment_words(sample), range(64)))
+    assert all(r == expected for r in results)
+
+
+def test_pre_app_excel_ingestion_edge_cases_and_security(tmp_path):
+    import pytest
+    from src.excel_ingestion import (
+        build_clean_table, detect_text_columns, mask_tabular_pii,
+        read_any_file, sanitize_excel_dataframe,
+    )
+
+    # 1. CSV banner line must not become MultiIndex and drop review column
+    banner_csv = tmp_path / 'banner.csv'
+    banner_csv.write_text(
+        'Báo cáo tháng 11\nSTT,Khách hàng,Số sao,Đánh giá\n1,Nguyễn Văn A,5,Pin tụt nhanh quá\n',
+        encoding='utf-8',
+    )
+    sheets, _ = read_any_file(banner_csv)
+    df_c = build_clean_table(sheets['Sheet1'])
+    assert len(df_c) == 1 and 'Pin tụt nhanh' in df_c.loc[0, 'review_text']
+
+    # 2. Duplicate column names & header_row out-of-bounds
+    dup_df = pd.DataFrame([['Pin kém', 'Rất tệ', 'Nguyễn A', '123 Lê Lợi Q1']], columns=['Đánh giá', 'Đánh giá', 'Người nhận', 'Địa chỉ giao hàng'])
+    masked = mask_tabular_pii(dup_df)
+    assert masked.loc[0, 'Người nhận'] == '[PERSON]'
+    assert masked.loc[0, 'Địa chỉ giao hàng'] == '[ADDRESS]'
+    assert 'Địa chỉ giao hàng' not in detect_text_columns(masked)
+    assert 'Đánh giá' in detect_text_columns(masked)  # short review mean_len=7 still detected
+    with pytest.raises(ValueError):
+        build_clean_table(dup_df, header_row=99)
+
+    # 3. HTML UTF-8 without <meta> preserves Vietnamese, and HTML without <table> raises ValueError
+    html_ok = tmp_path / 'viet.xls'
+    html_ok.write_text('<html><body><table><tr><th>Nhận xét</th><th>Sao</th></tr><tr><td>Pin tụt rất nhanh</td><td>2</td></tr></table></body></html>', encoding='utf-8')
+    sh_ok, _ = read_any_file(html_ok)
+    assert 'Pin tụt rất nhanh' in str(sh_ok['Sheet1'].iloc[0, 0])
+
+    html_no_tbl = tmp_path / 'empty.xls'
+    html_no_tbl.write_text('<html><body><p>No table</p></body></html>', encoding='utf-8')
+    with pytest.raises(ValueError):
+        read_any_file(html_no_tbl)
+
+    # 4. Formula Injection sanitization
+    inj = pd.DataFrame({'review_text': ['=CMD|calc', '+1+1', '@SUM(A1)', 'Bình thường']})
+    safe = sanitize_excel_dataframe(inj)
+    assert list(safe['review_text']) == ["'=CMD|calc", "'+1+1", "'@SUM(A1)", 'Bình thường']
+
+
+def test_pre_app_labels_modeling_and_shap_v3_contract():
+    import json as _json
+    import joblib
+    import pytest
+    from src.labels import build_absa_postprocess, classify_silent_complaint_levels, review_exact_match
+    from src.modeling import ABSATemperatureScaler
+
+    # 1D single-review input, out-of-range star (100 -> N/A), length mismatch
+    cnt, lv, hi = classify_silent_complaint_levels(5, [0, 1, 0, 0, 3])
+    assert int(cnt[0]) == 1 and lv[0] == 'Nhẹ' and not bool(hi[0])
+    _, lv_bad, _ = classify_silent_complaint_levels([100], [[0, 1, 0, 0, 0]])
+    assert lv_bad[0] == 'N/A'
+    with pytest.raises(ValueError):
+        classify_silent_complaint_levels([5, 4], [[0, 1, 0, 0, 0]])
+    assert review_exact_match([], []) == 0.0
+
+    # 2D (5, 4) single-review logits & invalid temps
+    sc = ABSATemperatureScaler([0.7, 0.7, 0.7, 0.7, 0.7])
+    probs_1 = sc.predict_probs(np.zeros((5, 4)))
+    assert probs_1.shape == (5, 4) and np.allclose(probs_1.sum(axis=-1), 1.0)
+    with pytest.raises(ValueError):
+        ABSATemperatureScaler([0.0, 1.0, 1.0, 1.0, 1.0])
+
+    # Postprocess JSON-safe None when fallback & '(nghi sót)' when pred==0 with low conf
+    post = build_absa_postprocess([[0, 1, 3, 0, 0]], [[0.40, 0.90, 0.90, 0.90, 0.90]], [5], [False], conf_th=0.5057)
+    assert post['overall_sentiment'] == ['Hỗn hợp']
+    assert 'Hieu_Nang_Cau_Hinh (nghi sót)' in post['aspects_to_review'][0]
+    post_fb = build_absa_postprocess([[0, 1, 0, 0, 0]], None, [5], [False])
+    assert post_fb['min_aspect_conf'] == [None]
+    _json.dumps(post_fb, allow_nan=False)
+
+    # Verify lr_sentiment.pkl uses v3 class index 0=Negative (not 1=Neutral)
+    lr_v3 = joblib.load(ROOT / 'models' / 'lr_sentiment.pkl')
+    assert list(lr_v3.classes_) == [0, 1, 2]
+    tfidf = joblib.load(ROOT / 'models' / 'tfidf_vectorizer.pkl')
+    p_neg_word = lr_v3.predict_proba(tfidf.transform(['pin tụt nhanh quá thất_vọng']))[0]
+    assert int(np.argmax(p_neg_word)) == 0

@@ -2,14 +2,10 @@ import ast
 import json
 import os
 import sys
-import tempfile
 
-os.environ['TMP'] = os.environ['TEMP'] = 'D:/E-commerce/.tmp_run'
-os.environ['HF_HOME'] = 'D:/E-commerce/.tmp_run/hf'
 os.environ['HF_HUB_OFFLINE'] = '1'
-os.makedirs('D:/E-commerce/.tmp_run', exist_ok=True)
-tempfile.tempdir = 'D:/E-commerce/.tmp_run'
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, ROOT)
 
 import numpy as np
 import pandas as pd
@@ -31,8 +27,7 @@ from src.modeling import (
 )
 
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-TOK_DIR = os.path.join(ROOT, 'models', 'phobert_multitask')
+TOK_DIR = os.path.join(ROOT, 'models', 'phobert_absa_v4')
 
 
 def test_split_dev_three_way_sizes_disjoint_and_rare_strata():
@@ -169,14 +164,19 @@ def test_temperature_scaler_calibration_and_primary_fallback():
     assert list(multilabel_to_primary_aspect(low_probs, threshold=0.5)) == [1, 1]
 
 
-def test_notebook04_v3_imports_syntax_and_early_stopping():
+def test_notebook04_v4_imports_syntax_and_early_stopping():
     nb_path = os.path.join(ROOT, 'notebooks', '04_phobert_multitask.ipynb')
     with open(nb_path, 'r', encoding='utf-8') as f:
         nb = json.load(f)
 
     code_cells = ["".join(c['source']) for c in nb['cells'] if c['cell_type'] == 'code']
     for idx, src in enumerate(code_cells):
-        ast.parse(src, filename=f'cell_{idx}')
+        # Bỏ qua dòng IPython shell magic (!cp ...) khi parse AST chuẩn Python
+        py_src = "\n".join(
+            ((ln[:len(ln) - len(ln.lstrip())] + "pass") if ln.lstrip().startswith('!') else ln)
+            for ln in src.splitlines()
+        )
+        ast.parse(py_src, filename=f'cell_{idx}')
 
     full_src = "\n".join(code_cells)
     assert 'parse_label_colab' not in full_src
@@ -189,11 +189,11 @@ def test_notebook04_v3_imports_syntax_and_early_stopping():
     assert 'split_dev_three_way' in full_src
     assert 'init_semantic_pii_embeddings' in full_src
     assert 'dynamic_collate_fn' in full_src
-    assert 'TemperatureScaler' in full_src
-    assert 'tune_calib_thresholds' in full_src
-    assert 'BCEWithLogitsLoss' in full_src
+    assert 'PhoBertABSA' in full_src
+    assert 'ABSATemperatureScaler' in full_src
+    assert 'tune_absa_calib_threshold' in full_src
     assert 'CrossEntropyLoss' in full_src
     assert 'PATIENCE = 2' in full_src and 'break' in full_src
     assert 'dev_pred_phobert.csv' in full_src and 'test_pred_phobert.csv' in full_src
     assert 'calibration.json' in full_src
-    assert 'phobert_ecommerce_outputs_v3.zip' in full_src
+    assert 'phobert_absa_outputs_v4.zip' in full_src

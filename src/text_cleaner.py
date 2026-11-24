@@ -1,5 +1,6 @@
 from itertools import product
 import re
+import threading
 import unicodedata
 
 #Bảng ánh xạ emoji cảm xúc sang từ tiếng Việt gạch dưới chuẩn PhoBERT
@@ -46,13 +47,20 @@ _EMOJI_SINGLE_RE = re.compile(
 #Loại bỏ symbol/emoji không hỗ trợ để tránh sinh <unk> trong PhoBERT
 _UNSUPPORTED_CHAR_RE = re.compile(r'[^\x20-\x7e\n\r\t\u00b0\u00c0-\u024f\u1e00-\u1eff\u2026]')
 
-#Regex ẩn danh PII trước khi rút gọn ký tự hoặc tách từ
-_FULL_URL_RE = re.compile(r'https?://\S+?(?=[.,;:!?)]*(?:\s|$))|www\.\S+?(?=[.,;:!?)]*(?:\s|$))', re.IGNORECASE)
-_EMAIL_RE = re.compile(r'[\w\.-]+@[\w\.-]+\.\w+', re.IGNORECASE)
+#Regex ẩn danh PII trước khi rút gọn ký tự hoặc tách từ (tránh lookahead backtracking O(N^2))
+_FULL_URL_RE = re.compile(r'(?:https?://|www\.)\S+', re.IGNORECASE)
+_EMAIL_RE = re.compile(r'[A-Za-z0-9_%+-]+(?:\.[A-Za-z0-9_%+-]+)*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', re.IGNORECASE)
 _BARE_DOMAIN_RE = re.compile(
-    r'(?<![\w@/.])(?:thegioididong\.com|dienmayxanh\.com|fptshop\.com\.vn|shopee\.vn|tiki\.vn|lazada\.vn|tiktok\.com|cellphones\.com\.vn|viettelstore\.vn|hoanghamobile\.com|[a-zA-Z][\w-]{1,}\.(?:com|vn|com\.vn))(?:/\S+?)?(?=[.,;:!?)]*(?:\s|$))',
+    r'(?<![\w@/.])(?:thegioididong\.com|dienmayxanh\.com|fptshop\.com\.vn|shopee\.vn|tiki\.vn|lazada\.vn|tiktok\.com|cellphones\.com\.vn|viettelstore\.vn|hoanghamobile\.com|[a-zA-Z][A-Za-z0-9-]{1,}\.(?:com\.vn|com|vn))(?:/\S*)?',
     re.IGNORECASE,
 )
+
+
+def _sub_url_preserve_punct(m: re.Match) -> str:
+    raw = m.group(0)
+    stripped = raw.rstrip('.,;:!?)')
+    tail = raw[len(stripped):]
+    return f' _URL_ {tail}' if tail else ' _URL_ '
 _ORDER_PREFIX_RE = re.compile(r'(?<![A-Za-zÀ-ỹ0-9])#?(?:dh|đh|ord|spx)[-_]?[0-9][0-9a-zA-Z_-]{3,}\b', re.IGNORECASE)
 _ORDER_NUM_RE = re.compile(r'(?<!\d)[1-9][0-9]{11,17}(?!\d)')
 _PHONE_RE = re.compile(r'(?<!\d)(?:\+84[\s\.\-]?|0)(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])(?:[\s\.\-]?\d){7}(?!\d)')
@@ -168,6 +176,7 @@ _SPAM_PHRASES = (
 _ALNUM_WORD_RE = re.compile(r'[0-9A-Za-zÀ-ỹ]+')
 
 _VI_TOKENIZER = None
+_PYVI_LOCK = threading.Lock()
 
 
 def _is_valid_person_phrase(phrase: str, full_text: str, start: int, end: int) -> bool:
@@ -243,7 +252,7 @@ def _dedup_word(m: re.Match) -> str:
 
 def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()) -> str:
     """Làm sạch bình luận tiếng Việt giữ chữ Hoa/Thường mặc định cho PhoBERT."""
-    if text is None or (isinstance(text, float) and text != text):
+    if text is None or type(text).__name__ == 'NAType' or (isinstance(text, float) and text != text):
         return ''
 
     # 1. Chuẩn hóa Unicode NFC và loại bỏ Variation Selector / ZWJ / skin-tone trước tiên
@@ -263,9 +272,10 @@ def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()
 
     # 3. Ẩn danh PII trước khi rút gọn ký tự hay tách từ
     if 'pii' not in skip:
-        t = _FULL_URL_RE.sub(' _URL_ ', t)
-        t = _EMAIL_RE.sub(' _EMAIL_ ', t)
-        t = _BARE_DOMAIN_RE.sub(' _URL_ ', t)
+        t = _FULL_URL_RE.sub(_sub_url_preserve_punct, t)
+        if '@' in t:
+            t = _EMAIL_RE.sub(' _EMAIL_ ', t)
+        t = _BARE_DOMAIN_RE.sub(_sub_url_preserve_punct, t)
         t = _ORDER_PREFIX_RE.sub(' _ORDER_ID_ ', t)
         t = _ORDER_NUM_RE.sub(' _ORDER_ID_ ', t)
         t = _PHONE_RE.sub(' _PHONE_ ', t)
@@ -293,8 +303,8 @@ def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()
         def _repl_single(m: re.Match) -> str:
             ch = m.group(1)
             low = ch.lower()
-            #Tránh chuyển nhầm đơn vị đo sau chữ số như '4 M' hay '5 V'
-            if low in ('m', 'v', 'r', 'z') and re.search(r'\d\s+$', t_before_single[:m.start()]):
+            #Tránh chuyển nhầm đơn vị đo sau chữ số như '4 M' hay '5 V' (cửa sổ O(1) tránh DoS O(N^2))
+            if low in ('m', 'v', 'r', 'z') and re.search(r'\d\s+$', t_before_single[max(0, m.start() - 16):m.start()]):
                 return ch
             return _match_case(ch, _SINGLE_TEENCODE[low])
 
@@ -306,7 +316,7 @@ def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()
         def _repl_multi(m: re.Match) -> str:
             tok = m.group(1)
             low = tok.lower()
-            if low == 'kg' and re.search(r'\d\s+$', t_before_multi[:m.start()]):
+            if low == 'kg' and re.search(r'\d\s+$', t_before_multi[max(0, m.start() - 16):m.start()]):
                 return tok
             return _match_case(tok, _TEENCODE_DICT[low])
 
@@ -340,14 +350,15 @@ def check_no_content(cleaned_text: str) -> bool:
 
 
 def segment_words(cleaned_text: str) -> str:
-    """Tách từ tiếng Việt bằng pyvi và khôi phục nguyên vẹn các placeholder PII."""
+    """Tách từ tiếng Việt bằng pyvi (thread-safe qua Lock) và khôi phục nguyên vẹn các placeholder PII."""
     global _VI_TOKENIZER
     if not isinstance(cleaned_text, str) or not cleaned_text.strip():
         return ''
-    if _VI_TOKENIZER is None:
-        from pyvi import ViTokenizer
-        _VI_TOKENIZER = ViTokenizer
-    tok = _VI_TOKENIZER.tokenize(cleaned_text)
+    with _PYVI_LOCK:
+        if _VI_TOKENIZER is None:
+            from pyvi import ViTokenizer
+            _VI_TOKENIZER = ViTokenizer
+        tok = _VI_TOKENIZER.tokenize(cleaned_text)
     tok = re.sub(r'\b([Tt])rải nghiệm\b', r'\1rải_nghiệm', tok)
     tok = _PYVI_BRACKET_FIX_RE.sub(r'[\1]', tok)
     return tok

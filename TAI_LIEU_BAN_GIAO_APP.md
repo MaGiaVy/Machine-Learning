@@ -64,18 +64,18 @@ Trích xuất trực tiếp từ [models/model_metadata.json](models/model_metad
 
 ### 2.1. Các file cần nạp vào Backend
 * **Package `src/` (import trực tiếp, không viết lại):**
-  * `src/text_cleaner.py`: `clean_text`, `check_no_content`, `segment_words`, `mask_tabular_pii`.
-  * `src/labels.py`: `ABSA_COLS`, `ABSA_STATES`, `ABSA_STATE_VI`, `ASPECT_GROUPS`, `derive_overall_sentiment`, `classify_silent_complaint_levels`, `compute_absa_metrics`, `review_exact_match`.
-  * `src/modeling.py`: `PhoBertABSA`, `ABSATemperatureScaler`, `MAX_LEN_ABSA` (`128`).
-  * `src/excel_ingestion.py`: `read_any_file`, `pick_best_sheet`, `detect_header_row`, `detect_text_columns`, `detect_star_column`, `build_clean_table`.
+  * `src/text_cleaner.py`: `clean_text` (an toàn $O(N)$ chống ReDoS, hỗ trợ `pd.NA`), `check_no_content`, `segment_words` (đã khóa thread-safe bằng `threading.Lock` cho FastAPI).
+  * `src/labels.py`: `ABSA_COLS`, `ABSA_STATES`, `ABSA_STATE_VI`, `ASPECT_GROUPS`, `ASPECT_COL_VI`, `SENT_MAP_VI`, `derive_overall_sentiment`, `classify_silent_complaint_levels`, `build_absa_postprocess`, `compute_absa_metrics`, `review_exact_match`.
+  * `src/modeling.py`: `PhoBertABSA`, `ABSATemperatureScaler`, `load_phobert_absa_mmap` (nạp zero-copy `strict=True`, kiểm tra 0 meta tensor), `MAX_LEN_ABSA` (`128`).
+  * `src/excel_ingestion.py`: `read_any_file` (magic bytes + chặn zip-bomb `.xlsx` + HTML UTF-8 + CSV banner), `pick_best_sheet`, `detect_header_row`, `detect_text_columns`, `detect_star_column`, `build_clean_table`, `mask_tabular_pii`, `sanitize_excel_dataframe` (chống Formula Injection).
 * **Thư mục `models/`:**
   * `phobert_absa_v4/phobert_absa_best.pt` (~540 MB — tải từ **[Google Drive](https://drive.google.com/drive/folders/17Fgfqa2IFnCnh2ZJzNE0HpobJKnF7PVs)** và bỏ vào `models/phobert_absa_v4/`).
   * `phobert_absa_v4/config.json`, `vocab.txt`, `bpe.codes`, `tokenizer_config.json`, `added_tokens.json`, `calibration.json`, `training_history.json` (đã có sẵn trong Git, giúp nạp PhoBERT **100% offline**).
-  * `tfidf_vectorizer.pkl`, `baseline_absa_5x4.pkl`, `baseline_absa_metrics.json`, `lr_sentiment.pkl` (dùng cho Surrogate SHAP), `model_metadata.json`.
+  * `tfidf_vectorizer.pkl`, `baseline_absa_5x4.pkl`, `baseline_absa_metrics.json`, `lr_sentiment.pkl` (**lưu ý hợp đồng SHAP:** model v3 3 lớp có `classes_ = [0, 1, 2]` với **`NEG_IDX_V3 = 0`, `POS_IDX_V3 = 2`** — tuyệt đối không dùng `NEG_IDX = 1` của ABSA 4 lớp vì sẽ giải thích nhầm lớp Neutral!), `model_metadata.json`.
 * **Thư mục `data/processed/`:**
-  * `train_clean.csv` (`7,762` dòng — dùng làm background matrix cho `shap.LinearExplainer`, có thể sample 200 dòng cố định `random_state=42` lúc khởi động server để tiết kiệm RAM).
+  * `train_clean.csv` (`7,762` dòng — dùng làm background matrix cho `shap.LinearExplainer`, truyền `max_samples=200` nếu muốn đủ 200 mẫu background).
   * `test_pred_phobert.csv` (`2,224` dòng — dùng để **seed dữ liệu ban đầu** vào SQLite `voc_insight.db`). *(Lưu ý: tuyệt đối không dùng `dev_pred_phobert.csv` để báo cáo chỉ số vì tập dev đã dùng cho early stopping và calibration).*
-  * `actionable_insights.csv` (`5` cụm giải pháp tương ứng 5 khía cạnh ABSA, phủ 100% trên `1,391` câu có ít nhất 1 khía cạnh tiêu cực của tập Test, tổng `2,191` lượt chê khía cạnh).
+  * `actionable_insights.csv` (`5` cụm giải pháp tương ứng 5 khía cạnh ABSA, phủ 100% trên `1,237` câu có ít nhất 1 khía cạnh tiêu cực của tập Test, tổng `2,195` lượt chê khía cạnh).
   * `sample_excel_predicted.xlsx` (`25` dòng kết quả mẫu từ NB06).
 * **Thư mục `data/samples_messy/`:** 10 file Excel/CSV/HTML mô phỏng (synthetic) định dạng xuất thô từ sàn TMĐT để gắn nút demo nhanh trên UI Tab 2.
 * **Thư mục `reports/figures/`:** `fig_absa_5x4_heatmap.png`, `fig_absa_v4_confusion.png`, `shap_top_negative_words.png`, và các biểu đồ EDA để hiển thị ở Tab 4.
@@ -104,107 +104,70 @@ pip install fastapi uvicorn python-multipart sqlalchemy pydantic
 **4 Trạng thái Cực tính mỗi Khía cạnh (`ABSA_STATES` / `ABSA_STATE_VI`):**
 | Giá trị | Mã trạng thái | Tiếng Việt hiển thị | Màu UI (Hex) |
 | :---: | :--- | :--- | :---: |
-| `0` | `None` | **Không đề cập** | `#9CA3AF` (Xám) |
+| `0` | `None` | **Không có** | `#9CA3AF` (Xám) |
 | `1` | `Negative` | **Tiêu cực** | `#EF4444` (Đỏ) |
 | `2` | `Neutral` | **Trung lập** | `#F59E0B` (Vàng cam) |
 | `3` | `Positive` | **Tích cực** | `#10B981` (Xanh lá) |
 
 **Cảm xúc tổng hợp (`Du_Doan_Cam_Xuc`) & Mức độ Khiếu nại Ngầm (`Muc_Do_Khieu_Nai_Ngam`):**
-- **`Du_Doan_Cam_Xuc`:** suy ra từ 5 đầu ABSA qua `derive_overall_sentiment(pred_absa)`, nhưng nếu câu vừa có khía cạnh Tiêu cực (`1`) vừa có khía cạnh Tích cực (`3`) thì gán **`Hỗn hợp`** (tránh gán "Tiêu cực" một chiều cho câu kiểu *"Máy mượt nhưng pin yếu"*).
+- **`Du_Doan_Cam_Xuc`:** tính thống nhất qua `build_absa_postprocess()` trong `src/labels.py` — suy ra từ `derive_overall_sentiment(pred_absa)`, nhưng nếu câu vừa có khía cạnh Tiêu cực (`1`) vừa có khía cạnh Tích cực (`3`) thì gán **`Hỗn hợp`** (tránh gán "Tiêu cực" một chiều cho câu kiểu *"Máy mượt nhưng pin yếu"*).
 - **`Muc_Do_Khieu_Nai_Ngam` (tính qua `classify_silent_complaint_levels(stars, pred_absa)`):**
-  - `N/A`: đánh giá 1–3★ hoặc không có cột số sao.
-  - `Không`: 4–5★ và không có khía cạnh nào Tiêu cực (`947` câu trên Test).
-  - `Nhẹ`: 4–5★ có đúng 1 khía cạnh Tiêu cực nhưng vẫn có ít nhất 1 khía cạnh Tích cực (`242` câu trên Test).
-  - `Cao` (`Khieu_Nai_Ngam_4_5_Sao = True`): 4–5★ có $\ge 2$ khía cạnh Tiêu cực, hoặc có 1 khía cạnh Tiêu cực mà không khen khía cạnh nào (`208` câu trên Test, chiếm `14.89%` nhóm 4–5★).
+  - `N/A`: đánh giá 1–3★, ngoài dải `[1, 5]`, hoặc không có cột số sao (`827` câu trên Test).
+  - `Không`: 4–5★ và không có khía cạnh nào Tiêu cực (`960` câu trên Test).
+  - `Nhẹ`: 4–5★ có đúng 1 khía cạnh Tiêu cực nhưng vẫn có ít nhất 1 khía cạnh Tích cực (`231` câu trên Test).
+  - `Cao` (`Khieu_Nai_Ngam_4_5_Sao = True`): 4–5★ có $\ge 2$ khía cạnh Tiêu cực, hoặc có 1 khía cạnh Tiêu cực mà không khen khía cạnh nào (`206` câu trên Test, chiếm `14.75%` nhóm 4–5★; đối chiếu ground truth đạt **F1 = `0.7475`** vs Baseline `0.6552`, vượt **`+0.0923`**).
 
 ---
 
 ### 3.2. Cách nạp PhoBERT ABSA v4 Zero-Copy & Dự đoán trong Backend (`app/core/ai_engine.py`)
 
-Tuyệt đối không viết class model mới; gọi trực tiếp `src/`:
+Tuyệt đối không viết class model mới; gọi trực tiếp các helper chuẩn từ `src/`:
 
 ```python
-import os, json, joblib, torch
+import joblib, torch
 import numpy as np
-import pandas as pd
-from transformers import AutoConfig, AutoTokenizer
 
-from src.text_cleaner import clean_text, check_no_content, segment_words, mask_tabular_pii
+from src.text_cleaner import clean_text, check_no_content, segment_words
+from src.excel_ingestion import mask_tabular_pii, sanitize_excel_dataframe
 from src.labels import (
-    ABSA_STATE_VI, ASPECT_GROUPS,
-    classify_silent_complaint_levels, derive_overall_sentiment,
+    ABSA_STATE_VI, ASPECT_COL_VI, ASPECT_GROUPS, SENT_MAP_VI,
+    build_absa_postprocess, classify_silent_complaint_levels, derive_overall_sentiment,
 )
-from src.modeling import ABSATemperatureScaler, MAX_LEN_ABSA, PhoBertABSA
+from src.modeling import MAX_LEN_ABSA, load_phobert_absa_mmap
 
-ASPECT_COL_VI = [
-    'Hieu_Nang_Cau_Hinh', 'Man_Hinh_Camera', 'Pin_Sac',
-    'Gia_Ca_Hau_Mai', 'Thiet_Ke_Tong_Quan',
-]
-SENT_MAP_VI = {0: 'Tiêu cực', 1: 'Trung lập', 2: 'Tích cực'}
+# Nạp PhoBERT offline zero-copy (meta + mmap + strict=True + assert 0 meta tensor + warm-up)
+phobert_bundle = load_phobert_absa_mmap('models/phobert_absa_v4', dropout=0.2, warmup=True)
+# th = phobert_bundle['review_conf_threshold']  # 0.5057 (ngân sách 15% trên df_calib)
 
-def load_phobert_v4_bundle(save_dir: str = 'models/phobert_absa_v4'):
-    weights_p = os.path.join(save_dir, 'phobert_absa_best.pt')
-    calib_p = os.path.join(save_dir, 'calibration.json')
-    if not (os.path.exists(weights_p) and os.path.exists(calib_p)):
-        return None
-    tok = AutoTokenizer.from_pretrained(save_dir)
-    cfg = AutoConfig.from_pretrained(save_dir)
-    cfg.vocab_size = len(tok)
-    # Zero-copy mmap loading: chạy mượt trên máy Windows 8GB RAM không bị MemoryError
-    with torch.device('meta'):
-        model = PhoBertABSA(config=cfg, dropout=0.2)
-    sd = torch.load(weights_p, map_location='cpu', mmap=True, weights_only=True)
-    model.load_state_dict(sd, strict=False, assign=True)
-    emb = model.encoder.embeddings
-    emb.position_ids = torch.arange(cfg.max_position_embeddings, dtype=torch.long).expand((1, -1))
-    emb.token_type_ids = torch.zeros(emb.position_ids.size(), dtype=torch.long)
-    model.eval()
-
-    c_info = json.load(open(calib_p, encoding='utf-8'))
-    scaler = ABSATemperatureScaler.from_dict(c_info)
-    return {
-        'model': model,
-        'tokenizer': tok,
-        'scaler': scaler,
-        'review_conf_threshold': float(c_info['review_conf_threshold']),  # 0.5094
-    }
+# Hậu xử lý thống nhất cho cả 1 câu (API) lẫn batch (Excel) — trả min_aspect_conf=None khi fallback (JSON-safe)
+# post = build_absa_postprocess(pred_absa, aspect_conf, stars, is_no_content, conf_th=th)
+# Khia_Canh_Can_Kiem tự động liệt kê mọi khía cạnh có conf < th (gắn '(nghi sót)' nếu pred == 0)
 ```
 
-**Quy tắc tính `needs_review` và `Khia_Canh_Can_Kiem` (đồng bộ 100% với `NB04` & `NB06`):**
-```python
-# probs có shape (N, 5, 4) sau khi qua scaler.predict_probs(logits)
-pred_absa = probs.argmax(axis=-1)              # (N, 5), giá trị 0..3
-aspect_conf = np.round(probs.max(axis=-1), 4)  # (N, 5)
-min_conf = np.round(aspect_conf.min(axis=-1), 4)
-th = bundle['review_conf_threshold']           # 0.5094 (ngân sách 15% trên df_calib)
-
-needs_review = (min_conf < th) | is_no_content
-# Chỉ liệt kê khía cạnh có độ tự tin < th và dự đoán khác None (0)
-khia_canh_can_kiem = [
-    ', '.join(ASPECT_COL_VI[j] for j in range(5) if aspect_conf[i, j] < th and pred_absa[i, j] != 0)
-    for i in range(len(pred_absa))
-]
-```
+> **Lưu ý vận hành FastAPI:**
+> - Giới hạn độ dài input `text` ở Pydantic schema (vd. `max_length=5000`) và đặt `torch.set_num_threads(...)` + `asyncio.Semaphore(1)`/`threading.Lock` quanh forward pass PhoBERT trên máy CPU 8GB RAM.
+> - Khi gọi `shap.LinearExplainer` với `models/lr_sentiment.pkl` (model v3 3 lớp), lấy **`sv_neg = sv_one[0, :, 0]` (`NEG_IDX_V3 = 0`)** và **`sv_pos = sv_one[0, :, 2]` (`POS_IDX_V3 = 2`)**; không dùng `index 1` (đó là lớp Neutral của v3).
 
 ---
 
 ### 3.3. Động cơ 5 Cụm Đề Xuất Hành Động (`data/processed/actionable_insights.csv`)
 
-Ở bản v4.1, 5 cụm hành động khớp **1-1 với 5 đầu khía cạnh ABSA** (`pred_absa_j == 1`, tức `NEG_IDX = 1`), không dùng regex `CAM_PATTERN` cũ. Một đánh giá chê nhiều khía cạnh sẽ đóng góp vào tất cả các cụm tương ứng (trên tập Test: `1,391` câu có ít nhất 1 khía cạnh tiêu cực tạo ra `2,191` lượt chê khía cạnh, độ phủ **100%**):
+Ở bản v4.1, 5 cụm hành động khớp **1-1 với 5 đầu khía cạnh ABSA** (`pred_absa_j == 1`, tức `NEG_IDX = 1`), không dùng regex `CAM_PATTERN` cũ. Một đánh giá chê nhiều khía cạnh sẽ đóng góp vào tất cả các cụm tương ứng (trên tập Test: `1,237` câu có ít nhất 1 khía cạnh tiêu cực tạo ra `2,195` lượt chê khía cạnh, độ phủ **100%**):
 
-| `cluster_id` | `aspect_id` | Tên cụm (`aspect_cluster`) | Số câu chê (Test) | `%` trên Test | Từ khóa đặc trưng (`np.log1p(tf) * log_odds`, 0 trùng lặp) |
+| `cluster_id` | `aspect_id` | Tên cụm (`aspect_cluster`) | Số câu chê (Test) | `%` trên Test | Từ khóa đặc trưng (`bigram 1-2 + doc_freq ≥ 5`, 0 trùng lặp) |
 | :---: | :---: | :--- | :---: | :---: | :--- |
-| `1` | `0` | **Hiệu năng & Cấu hình** | `817` | `36.74%` | `tự nhiên, đơ, treo, khởi động, cột, sai lầm` |
-| `2` | `4` | **Thiết kế & Tổng quan** | `425` | `19.11%` | `nhựa, cùi, quá tệ, thua, hối hận, khuyên` |
-| `3` | `2` | **Thời lượng Pin & Sạc** | `385` | `17.31%` | `tuột, sac, tụt, hao, đồng hồ, mau` |
-| `4` | `1` | **Màn hình & Camera** | `300` | `13.49%` | `xấu, mờ, vàng, ám, nhợt nhạt, tối` |
-| `5` | `3` | **Giá cả & Hậu mãi** | `264` | `11.87%` | `bảo hành, niềm, phí, lung tung, đắt, càng` |
+| `1` | `0` | **Hiệu năng & Cấu hình** | `793` | `35.66%` | `đơ, tắt nguồn, khởi động, treo, đời, phản hồi` |
+| `2` | `4` | **Thiết kế & Tổng quan** | `415` | `18.66%` | `chạy chậm, lồi, nhựa, nhất là, nản, viền` |
+| `3` | `2` | **Thời lượng Pin & Sạc** | `393` | `17.67%` | `lỗi sạc, pin hao, sac, tụt, tuột, nhanh hết` |
+| `4` | `1` | **Màn hình & Camera** | `303` | `13.62%` | `mờ, xấu, nhạt, lỗi camera, sọc, ám` |
+| `5` | `3` | **Giá cả & Hậu mãi** | `291` | `13.08%` | `phí, hệ thống, bắp, bảo hành, sẵn, hộp` |
 
 ---
 
 ## 4. THIẾT KẾ CƠ SỞ DỮ LIỆU SQLITE (`voc_insight.db`)
 
-Khi Backend FastAPI khởi động lần đầu (`lifespan` event), nếu bảng `reviews` trống thì tự động **seed `2,224` dòng từ `data/processed/test_pred_phobert.csv`**.
+Khi Backend FastAPI khởi động lần đầu (`lifespan` event), nếu bảng `reviews` trống thì tự động **seed `2,224` dòng từ `data/processed/test_pred_phobert.csv`**.  
+*(Lưu ý quan trọng khi seed: `test_pred_phobert.csv` chưa có sẵn 2 cột chuỗi `overall_sentiment` có `'Hỗn hợp'` và `aspects_to_review` — script seed gọi `build_absa_postprocess()` từ `src/labels.py` trên `pred_absa_0..4` và `absa_conf_0..4` để tính đồng bộ 2 cột này lúc `INSERT`).*
 
 ```sql
 CREATE TABLE IF NOT EXISTS upload_batches (
@@ -270,7 +233,7 @@ CREATE TABLE IF NOT EXISTS reviews (
         { "id": 1, "code": "SCREEN_CAM", "name": "Màn hình & Camera", "state_id": 3, "state": "Tích cực", "confidence": 0.884 },
         { "id": 2, "code": "BATTERY", "name": "Thời lượng Pin & Sạc", "state_id": 1, "state": "Tiêu cực", "confidence": 0.935 },
         { "id": 3, "code": "PRICE_SER", "name": "Giá cả & Hậu mãi", "state_id": 1, "state": "Tiêu cực", "confidence": 0.812 },
-        { "id": 4, "code": "DESIGN_GEN", "name": "Thiết kế & Tổng quan", "state_id": 0, "state": "Không đề cập", "confidence": 0.781 }
+        { "id": 4, "code": "DESIGN_GEN", "name": "Thiết kế & Tổng quan", "state_id": 0, "state": "Không có", "confidence": 0.781 }
       ],
       "min_aspect_conf": 0.781,
       "neg_aspect_count": 2,
@@ -279,7 +242,7 @@ CREATE TABLE IF NOT EXISTS reviews (
       "needs_review": false,
       "aspects_to_review": "",
       "shap_surrogate_explanation": {
-        "note": "SHAP trên Surrogate LR/TF-IDF (giải thích gián tiếp)",
+        "note": "Linear Feature Attribution (TF-IDF + LR song song, dùng NEG_IDX_V3=0 trên lr_sentiment.pkl)",
         "tokens": [
           { "token": "tụt", "shap_value": 0.421, "impact": "negative", "color": "red" },
           { "token": "mượt", "shap_value": -0.245, "impact": "positive", "color": "green" }
@@ -290,13 +253,13 @@ CREATE TABLE IF NOT EXISTS reviews (
   ```
 
 ### 5.2. `POST /api/v1/upload/inspect` & `POST /api/v1/upload/analyze` (Tab 2)
-* Gọi trực tiếp `read_any_file`, `pick_best_sheet`, `detect_header_row`, `build_clean_table` từ [src/excel_ingestion.py](src/excel_ingestion.py) và `mask_tabular_pii` từ [src/text_cleaner.py](src/text_cleaner.py).
-* Khi xuất file Excel tải về, giữ đầy đủ bộ cột chuẩn của `NB06` (`Hieu_Nang_Cau_Hinh..Thiet_Ke_Tong_Quan`, `Du_Doan_Cam_Xuc`, `Do_Tu_Tin_Thap_Nhat`, `Khia_Canh_Can_Kiem`, `So_Khia_Canh_Tieu_Cuc`, `Muc_Do_Khieu_Nai_Ngam`, `Khieu_Nai_Ngam_4_5_Sao`, `Can_Kiem_Duyet`, `Model_Su_Dung`).
+* Gọi trực tiếp `read_any_file`, `pick_best_sheet`, `detect_header_row`, `build_clean_table`, `mask_tabular_pii`, `sanitize_excel_dataframe` từ [src/excel_ingestion.py](src/excel_ingestion.py).
+* Khi xuất file Excel tải về, chạy `sanitize_excel_dataframe(df)` chống Formula Injection và giữ đầy đủ bộ cột chuẩn của `NB06` (`Hieu_Nang_Cau_Hinh..Thiet_Ke_Tong_Quan`, `Du_Doan_Cam_Xuc`, `Do_Tu_Tin_Thap_Nhat`, `Khia_Canh_Can_Kiem`, `So_Khia_Canh_Tieu_Cuc`, `Muc_Do_Khieu_Nai_Ngam`, `Khieu_Nai_Ngam_4_5_Sao`, `Can_Kiem_Duyet`, `Model_Su_Dung`).
 
 ### 5.3. `GET /api/v1/dashboard/overview` (Tab 1 & Tab 4)
 * **Số liệu mặc định ban đầu từ `test_pred_phobert.csv` (`2,224` câu):**
-  * `needs_review_count`: **`349`** (`15.69%`, ngân sách 15% với `review_conf_threshold = 0.5094`).
-  * `silent_complaint_dist`: `Không: 947`, `Nhẹ: 242`, `Cao: 208` (`14.89%` trong nhóm 4–5★), `N/A: 827`.
+  * `needs_review_count`: **`340`** (`15.29%`, ngân sách 15% với `review_conf_threshold = 0.5057`).
+  * `silent_complaint_dist`: `Không: 960`, `Nhẹ: 231`, `Cao: 206` (`14.75%` trong nhóm 4–5★), `N/A: 827`.
   * `actionable_insights`: 5 cụm từ `data/processed/actionable_insights.csv` (hoặc đếm động số câu có `pred_absa_j == 1` trong DB).
   * `model_metadata`: đọc trực tiếp từ `models/model_metadata.json` và `models/phobert_absa_v4/training_history.json`.
 
@@ -305,8 +268,8 @@ CREATE TABLE IF NOT EXISTS reviews (
 ## 6. CHECKLIST NGHIỆM THU KHI XÂY APP XONG
 
 - [ ] Backend import trực tiếp từ `src/` (`src.text_cleaner`, `src.labels`, `src.modeling`, `src.excel_ingestion`), không viết lại hàm làm sạch hay bộ đọc Excel.
-- [ ] Tải `phobert_absa_outputs_v4.zip` từ [Google Drive](https://drive.google.com/drive/folders/17Fgfqa2IFnCnh2ZJzNE0HpobJKnF7PVs), giải nén vào `models/phobert_absa_v4/` và nạp bằng zero-copy `meta + mmap=True + assign=True` (hoặc tự động fallback sang `Baseline_TFIDF_LinearSVC` nếu chưa tải file `.pt`).
+- [ ] Tải `phobert_absa_outputs_v4.zip` từ [Google Drive](https://drive.google.com/drive/folders/17Fgfqa2IFnCnh2ZJzNE0HpobJKnF7PVs), giải nén vào `models/phobert_absa_v4/` và nạp bằng `load_phobert_absa_mmap()` (`strict=True`, 0 meta tensor; hoặc tự động fallback sang `Baseline_TFIDF_LinearSVC` nếu chưa tải file `.pt`, trả `min_aspect_conf=None` an toàn JSON).
 - [ ] Gửi đánh giá chứa SĐT `0901234567` và mã đơn `#ĐH889911` qua `POST /api/v1/predict` $\rightarrow$ DB và UI chỉ lưu `[PHONE]` và `[ORDER_ID]`.
-- [ ] Câu đánh giá 5★ vừa khen vừa chê (ví dụ *"Máy mượt nhưng pin tụt nhanh"*) hiển thị `Du_Doan_Cam_Xuc = "Hỗn hợp"`, `Muc_Do_Khieu_Nai_Ngam = "Nhẹ"`, và không bị gán nhầm vào `needs_review` nếu độ tự tin các đầu đều $\ge 0.5094$.
-- [ ] Upload đủ cả **10/10 file** trong `data/samples_messy/` $\rightarrow$ 100% đọc thành công và xuất file Excel có đủ cột `Khia_Canh_Can_Kiem`, `Muc_Do_Khieu_Nai_Ngam`, `Model_Su_Dung`.
-- [ ] Tab 4 hiển thị đúng bảng đối chiếu v4.0: PhoBERT `absa_macro_f1 = 0.8410` vs Baseline `0.7556` (CI 95% `[+0.0757, +0.0954]`), `mean_4cls_macro_f1 = 0.7924` vs `0.6895`, `review_exact_match = 0.5567`, kèm hình `fig_absa_v4_confusion.png` và ghi chú SHAP là Surrogate LR/TF-IDF.
+- [ ] Câu đánh giá 5★ vừa khen vừa chê (ví dụ *"Máy mượt nhưng pin tụt nhanh"*) hiển thị `Du_Doan_Cam_Xuc = "Hỗn hợp"`, `Muc_Do_Khieu_Nai_Ngam = "Nhẹ"`, và không bị gán nhầm vào `needs_review` nếu độ tự tin các đầu đều $\ge 0.5057$.
+- [ ] Upload đủ cả **10/10 file** trong `data/samples_messy/` $\rightarrow$ 100% đọc thành công và xuất file Excel đã chống Formula Injection, đủ cột `Khia_Canh_Can_Kiem`, `Muc_Do_Khieu_Nai_Ngam`, `Model_Su_Dung`.
+- [ ] Tab 4 hiển thị đúng bảng đối chiếu v4.1: PhoBERT `absa_macro_f1 = 0.8423` vs Baseline `0.7556` (CI 95% `[+0.0773, +0.0975]`), `mean_4cls_macro_f1 = 0.7980` vs `0.6895`, `review_exact_match = 0.5553`, `ECE = 0.0115–0.0225`, kèm hình `fig_absa_v4_confusion.png` và ghi chú SHAP dùng `NEG_IDX_V3 = 0` trên `lr_sentiment.pkl`.

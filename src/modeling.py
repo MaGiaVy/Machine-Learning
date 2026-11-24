@@ -318,7 +318,10 @@ class ABSATemperatureScaler:
     """Post-hoc temperature scaling fitted independently for 5 ABSA heads (T_0..T_4) on df_calib."""
 
     def __init__(self, temps: list[float] | None = None):
-        self.temps = [1.0] * 5 if temps is None else [float(t) for t in temps]
+        vals = [1.0] * 5 if temps is None else [float(t) for t in temps]
+        if len(vals) != 5 or any(t <= 0 or not np.isfinite(t) for t in vals):
+            raise ValueError(f'temps phải gồm đúng 5 số dương hữu hạn, nhận {vals}')
+        self.temps = vals
 
     def fit(self, absa_logits, y_absa) -> 'ABSATemperatureScaler':
         z = _to_numpy(absa_logits).astype(np.float64)
@@ -341,10 +344,16 @@ class ABSATemperatureScaler:
 
     def predict_probs(self, absa_logits) -> np.ndarray:
         z = _to_numpy(absa_logits).astype(np.float64)
+        squeeze = False
+        if z.ndim == 2 and z.shape == (5, 4):
+            z = z[np.newaxis, :, :]
+            squeeze = True
+        if z.ndim != 3 or z.shape[1:] != (5, 4):
+            raise ValueError(f'absa_logits phải có shape (N, 5, 4) hoặc (5, 4), nhận {z.shape}')
         probs = np.empty_like(z, dtype=np.float64)
         for j in range(5):
             probs[:, j, :] = _softmax(z[:, j, :] / self.temps[j])
-        return probs
+        return probs[0] if squeeze else probs
 
     def to_dict(self) -> dict:
         return {'temps': self.temps}
@@ -352,6 +361,46 @@ class ABSATemperatureScaler:
     @classmethod
     def from_dict(cls, data: dict) -> 'ABSATemperatureScaler':
         return cls(temps=data.get('temps', [1.0] * 5))
+
+
+def load_phobert_absa_mmap(save_dir: str, dropout: float = 0.2, warmup: bool = True) -> dict | None:
+    """Nạp PhoBertABSA v4 offline zero-copy (meta + mmap + strict=True) dùng chung cho NB06 & FastAPI."""
+    import json
+    import os
+    from transformers import AutoConfig, AutoTokenizer
+
+    weights_p = os.path.join(save_dir, 'phobert_absa_best.pt')
+    calib_p = os.path.join(save_dir, 'calibration.json')
+    if not (os.path.exists(weights_p) and os.path.exists(calib_p)):
+        return None
+    tok = AutoTokenizer.from_pretrained(save_dir)
+    cfg = AutoConfig.from_pretrained(save_dir)
+    cfg.vocab_size = len(tok)
+    with torch.device('meta'):
+        model = PhoBertABSA(config=cfg, dropout=dropout)
+    sd = torch.load(weights_p, map_location='cpu', mmap=True, weights_only=True)
+    model.load_state_dict(sd, strict=True, assign=True)
+    emb = model.encoder.embeddings
+    emb.position_ids = torch.arange(cfg.max_position_embeddings, dtype=torch.long).expand((1, -1))
+    emb.token_type_ids = torch.zeros(emb.position_ids.size(), dtype=torch.long)
+    # Kiểm chứng 0 meta tensor còn sót (ngăn lỗi đặt nhầm file .pt v3)
+    meta_left = [n for n, t in list(model.named_parameters()) + list(model.named_buffers()) if t.device.type == 'meta']
+    if meta_left:
+        raise RuntimeError(f'Còn meta tensor chưa nạp: {meta_left[:5]}')
+    model.eval()
+    with open(calib_p, encoding='utf-8') as f:
+        c_info = json.load(f)
+    scaler = ABSATemperatureScaler.from_dict(c_info)
+    if warmup:
+        w_enc = tok(['Máy dùng tốt pin khoẻ'], padding=True, truncation=True, max_length=MAX_LEN_ABSA, return_tensors='pt')
+        with torch.no_grad():
+            _ = model(w_enc['input_ids'], w_enc['attention_mask'])
+    return {
+        'model': model,
+        'tokenizer': tok,
+        'scaler': scaler,
+        'review_conf_threshold': float(c_info['review_conf_threshold']),
+    }
 
 
 def tune_absa_calib_threshold(absa_probs, y_absa, review_budget: float = 0.15) -> dict[str, float]:

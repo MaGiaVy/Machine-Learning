@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import csv
 import os
 import re
 import unicodedata
+import zipfile
 from typing import Any, Callable
 
 import chardet
 import numpy as np
 import openpyxl
 import pandas as pd
+
+_MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024  # 100 MB chống zip-bomb
+_ALLOWED_EXTS = {'.xlsx', '.xls', '.csv', '.tsv', '.txt'}
+_FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
 
 KW_HEADER = [
     'đánh giá', 'nhận xét', 'review', 'comment', 'nội dung', 'sao', 'rating',
@@ -30,10 +36,12 @@ KW_BAD_TOKENS = {
     'rating', 'name', 'ten', 'tên', 'username', 'khach', 'khách',
     'ngay', 'ngày', 'date', 'time', 'timestamp', 'stt',
     'nhom', 'nhóm', 'khu', 'vực', 'vuc',
+    'address', 'zalo', 'cccd', 'cmnd', 'link', 'url', 'contact',
 }
 
 _UNCONDITIONAL_BAD_TOKENS = KW_BAD_TOKENS - {'khach', 'khách'}
-_IDENTITY_ONLY_TOKENS = {'khach', 'khách', 'buyer', 'customer', 'nguoi', 'người'}
+_IDENTITY_ONLY_TOKENS = {'khach', 'khách', 'buyer', 'customer', 'nguoi', 'người', 'receiver'}
+_NON_REVIEW_PHRASES = ('địa chỉ', 'dia chi', 'người nhận', 'nguoi nhan', 'liên hệ', 'lien he', 'ghi chú', 'ghi chu')
 
 _STAR_EXCLUDE_PHRASES = (
     'tại sao', 'tai sao', 'ưu điểm', 'uu diem',
@@ -52,60 +60,123 @@ def _tokenize_col(col: Any) -> set[str]:
     return {tok for tok in re.split(r'[\s_\-\(\)\/]+', c_low) if tok}
 
 
+def _detect_encoding_bytes(raw: bytes) -> str:
+    if raw.startswith(b'\xef\xbb\xbf'):
+        return 'utf-8-sig'
+    if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return 'utf-16'
+    det = chardet.detect(raw)
+    enc = det.get('encoding') or 'utf-8'
+    if enc.lower() == 'ascii':
+        return 'utf-8'
+    return enc
+
+
+def _dedupe_columns(cols: list[Any]) -> list[str]:
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for j, c in enumerate(cols):
+        base = str(c).strip() if pd.notna(c) and str(c).strip() != '' else f'Col_{j}'
+        cnt = seen.get(base, 0) + 1
+        seen[base] = cnt
+        out.append(base if cnt == 1 else f'{base}_{cnt}')
+    return out
+
+
+def _check_xlsx_zip_safety(path: str) -> None:
+    if not zipfile.is_zipfile(path):
+        raise ValueError(f'File .xlsx không phải gói ZIP hợp lệ: {path}')
+    with zipfile.ZipFile(path, 'r') as zf:
+        total_size = sum(info.file_size for info in zf.infolist())
+    if total_size > _MAX_XLSX_UNCOMPRESSED_BYTES:
+        raise ValueError(
+            f'File .xlsx giải nén vượt giới hạn an toàn ({total_size / 1e6:.1f} MB > {_MAX_XLSX_UNCOMPRESSED_BYTES / 1e6:.0f} MB)'
+        )
+
+
+def _read_html_tables_safe(path: str) -> dict[str, pd.DataFrame]:
+    with open(path, 'rb') as f:
+        raw = f.read(16384)
+    enc = _detect_encoding_bytes(raw)
+    try:
+        tables = pd.read_html(path, encoding=enc, flavor='lxml')
+    except ValueError as exc:
+        raise ValueError(f'File HTML không chứa bảng <table> hợp lệ: {path}') from exc
+    if not tables:
+        raise ValueError(f'File HTML không chứa bảng <table> hợp lệ: {path}')
+    # Chọn bảng nhiều ô chữ nhất thay vì lấy mù tables[0]
+    best = max(tables, key=lambda t: int((t.astype(str).map(len) > 5).sum().sum()) if not t.empty else 0)
+    return {'Sheet1': best}
+
+
 def read_xls_safe(file_path: str | os.PathLike) -> dict[str, pd.DataFrame]:
     """Read legacy binary BIFF .xls or HTML-disguised .xls safely."""
     path = os.fspath(file_path)
     with open(path, 'rb') as f:
         head = f.read(4096).lower().replace(b'\x00', b'')
     if b'<html' in head or b'<!doctype' in head or b'<table' in head:
-        return {'Sheet1': pd.read_html(path)[0]}
+        return _read_html_tables_safe(path)
     return pd.read_excel(path, sheet_name=None, engine='xlrd')
 
 
 def read_csv_safe(file_path: str | os.PathLike) -> dict[str, pd.DataFrame]:
-    """Detect encoding with chardet (first 16KB) and delimiter (\t, ;, ,) for any encoding."""
+    """Detect encoding & delimiter safely; read via csv.reader (header=None) to avoid banner MultiIndex loss."""
     path = os.fspath(file_path)
     with open(path, 'rb') as f:
         raw = f.read(16384)
-
-    if raw.startswith(b'\xef\xbb\xbf'):
-        enc = 'utf-8-sig'
-    elif raw.startswith((b'\xff\xfe', b'\xfe\xff')):
-        enc = 'utf-16'
-    else:
-        det = chardet.detect(raw)
-        enc = det.get('encoding') or 'utf-8'
-        if enc.lower() == 'ascii':
-            enc = 'utf-8'
+    enc = _detect_encoding_bytes(raw)
 
     txt = raw.decode(enc, errors='ignore')
     lines = [ln for ln in txt.splitlines() if ln.strip()]
+    if not lines:
+        return {'Sheet1': pd.DataFrame()}
     sample = next(
         (ln for ln in lines[:10] if any(ln.count(d) >= 1 for d in ('\t', ';', ','))),
-        lines[0] if lines else txt,
+        lines[0],
     )
     counts = {d: sample.count(d) for d in ('\t', ';', ',')}
     if max(counts.values()) == 0:
         counts = {d: txt.count(d) for d in ('\t', ';', ',')}
     sep = max(('\t', ';', ','), key=lambda d: counts[d]) if max(counts.values()) > 0 else ','
 
-    return {'Sheet1': pd.read_csv(path, sep=sep, encoding=enc)}
+    with open(path, 'r', encoding=enc, errors='replace', newline='') as f:
+        rows = [r for r in csv.reader(f, delimiter=sep) if any(cell.strip() != '' for cell in r)]
+    if not rows:
+        return {'Sheet1': pd.DataFrame()}
+    max_cols = max(len(r) for r in rows)
+    first_nonempty = sum(1 for c in rows[0] if c.strip() != '')
+    # Nếu dòng đầu ít cột hơn bảng chính (dòng banner), giữ header=None để không tạo MultiIndex làm mất cột review
+    if len(rows) >= 2 and len(rows[0]) == max_cols and first_nonempty >= max(2, max_cols - 1):
+        body = [r + [np.nan] * (max_cols - len(r)) for r in rows[1:]]
+        df = pd.DataFrame(body, columns=_dedupe_columns(rows[0])).replace('', np.nan)
+    else:
+        padded = [r + [np.nan] * (max_cols - len(r)) for r in rows]
+        df = pd.DataFrame(padded).replace('', np.nan)
+    return {'Sheet1': df}
 
 
 def read_any_file(file_path: str | os.PathLike) -> tuple[dict[str, pd.DataFrame], dict[str, Any]]:
-    """Read .xlsx, .xls, or .csv/.tsv and return (sheets_dict, metadata)."""
+    """Read .xlsx, .xls, or .csv/.tsv by magic bytes (with extension whitelist) and return (sheets, metadata)."""
     path = os.fspath(file_path)
     ext = os.path.splitext(path)[1].lower()
+    if ext not in _ALLOWED_EXTS:
+        raise ValueError(f'Định dạng file không được hỗ trợ: {ext} (chỉ nhận {sorted(_ALLOWED_EXTS)})')
+
+    with open(path, 'rb') as f:
+        head_raw = f.read(4096)
+    head_low = head_raw.lower().replace(b'\x00', b'')
+
     meta: dict[str, Any] = {
         'file_path': path,
         'ext': ext,
         'merged_ranges': {},
-        'header_loaded': True,
+        'header_loaded': False,
     }
 
-    if ext == '.xlsx':
+    # Định tuyến theo magic bytes trước để xử lý file đổi đuôi (vd. xlsx đổi thành .xls)
+    if head_raw.startswith(b'PK\x03\x04'):
+        _check_xlsx_zip_safety(path)
         meta['format'] = 'xlsx'
-        meta['header_loaded'] = False
         sheets: dict[str, pd.DataFrame] = {}
         wb = openpyxl.load_workbook(path, data_only=True)
         try:
@@ -121,12 +192,18 @@ def read_any_file(file_path: str | os.PathLike) -> tuple[dict[str, pd.DataFrame]
             wb.close()
         return sheets, meta
 
-    if ext == '.xls':
-        with open(path, 'rb') as f:
-            head = f.read(4096).lower().replace(b'\x00', b'')
-        is_html = b'<html' in head or b'<!doctype' in head or b'<table' in head
-        meta['format'] = 'html_xls' if is_html else 'biff_xls'
-        return read_xls_safe(path), meta
+    if b'<html' in head_low or b'<!doctype' in head_low or b'<table' in head_low:
+        meta['format'] = 'html_xls'
+        meta['header_loaded'] = True
+        return _read_html_tables_safe(path), meta
+
+    if head_raw.startswith(b'\xd0\xcf\x11\xe0'):
+        meta['format'] = 'biff_xls'
+        meta['header_loaded'] = True
+        return pd.read_excel(path, sheet_name=None, engine='xlrd'), meta
+
+    if ext == '.xlsx':
+        raise ValueError(f'File có đuôi .xlsx nhưng nội dung không phải gói Excel hợp lệ: {path}')
 
     meta['format'] = 'csv'
     return read_csv_safe(path), meta
@@ -142,8 +219,8 @@ def pick_best_sheet(sheets_dict: dict[str, pd.DataFrame]) -> tuple[str, pd.DataF
             score = 0
         else:
             score = sum(
-                int((df_s[col].dropna().astype(str).str.len() > 15).sum())
-                for col in df_s.columns
+                int((df_s.iloc[:, j].dropna().astype(str).str.len() > 15).sum())
+                for j in range(df_s.shape[1])
             )
         if score > best_score:
             best_name, best_score = name, score
@@ -186,46 +263,49 @@ def detect_header_row(raw_df: pd.DataFrame, max_scan: int = 15) -> int:
 
 
 def detect_text_columns(df: pd.DataFrame) -> list[Any]:
-    """Identify customer review text columns using tokenized bad-word exclusion."""
+    """Identify customer review text columns using tokenized bad-word exclusion (safe for duplicate col names)."""
     text_cols: list[Any] = []
-    for col in df.columns:
+    for j, col in enumerate(df.columns):
         c_low = _norm_text(col)
         col_tokens = _tokenize_col(col)
         has_good_kw = any(g in c_low for g in KW_GOOD)
 
         if col_tokens & _UNCONDITIONAL_BAD_TOKENS:
             continue
-        if not has_good_kw and (col_tokens & _IDENTITY_ONLY_TOKENS):
+        if not has_good_kw and (
+            (col_tokens & _IDENTITY_ONLY_TOKENS)
+            or any(ph in c_low for ph in _NON_REVIEW_PHRASES)
+        ):
             continue
 
-        col_str = df[col].dropna().astype(str).str.strip()
+        col_str = df.iloc[:, j].dropna().astype(str).str.strip()
         col_str = col_str[col_str != '']
         if len(col_str) == 0:
             continue
 
         mean_len = float(col_str.str.len().mean())
-        if (has_good_kw and mean_len > 10) or mean_len > 25:
+        if (has_good_kw and mean_len > 2) or mean_len > 25:
             text_cols.append(col)
     return text_cols
 
 
 def detect_star_column(df: pd.DataFrame) -> Any:
     """Identify 1..5 star rating column by tokenized keyword or numeric distribution."""
-    for col in df.columns:
+    for j, col in enumerate(df.columns):
         c_low = _norm_text(col)
         if any(ex in c_low for ex in _STAR_EXCLUDE_PHRASES):
             continue
         tokens = _tokenize_col(col)
         if tokens & _STAR_TOKENS:
-            col_str = df[col].dropna().astype(str).str.strip()
+            col_str = df.iloc[:, j].dropna().astype(str).str.strip()
             if len(col_str) == 0 or float(col_str.str.len().mean()) <= 15:
                 return col
 
-    for col in df.columns:
+    for j, col in enumerate(df.columns):
         tokens = _tokenize_col(col)
         if tokens & _STAR_SKIP_NUMERIC_TOKENS:
             continue
-        s = pd.to_numeric(df[col], errors='coerce').dropna()
+        s = pd.to_numeric(df.iloc[:, j], errors='coerce').dropna()
         if len(s) >= 3 and (len(s) / max(len(df), 1)) >= 0.5 and float(s.between(1, 5).mean()) >= 0.8:
             return col
     return None
@@ -242,17 +322,17 @@ def _extract_header_with_rows(
 
     if header_row is None:
         header_row = detect_header_row(raw_df)
+    if header_row < 0 or header_row >= len(raw_df):
+        raise ValueError(f'header_row={header_row} vượt ngoài phạm vi bảng (0..{len(raw_df) - 1})')
 
     if header_row == 0 and not has_int_cols:
         df_c = raw_df.copy()
+        df_c.columns = _dedupe_columns(list(df_c.columns))
         excel_rows = pd.Series(np.arange(len(raw_df)) + excel_row_offset, index=df_c.index)
         header_excel_row = 1
     else:
         df_c = raw_df.iloc[header_row + 1:].copy()
-        df_c.columns = [
-            str(h).strip() if pd.notna(h) and str(h).strip() != '' else f'Col_{j}'
-            for j, h in enumerate(raw_df.iloc[header_row])
-        ]
+        df_c.columns = _dedupe_columns(list(raw_df.iloc[header_row]))
         excel_rows = pd.Series(
             np.arange(header_row + 1, len(raw_df)) + excel_row_offset,
             index=df_c.index,
@@ -360,7 +440,11 @@ def _classify_pii_column(col: Any, text_cols: set[Any]) -> str | None:
     tokens = _tokenize_col(col)
     c_space = re.sub(r'[\s_\-]+', ' ', c_low).strip()
 
-    if (tokens & {'sđt', 'sdt', 'phone', 'tel', 'mobile', 'hotline'}) or ('điện thoại' in c_space) or ('dien thoai' in c_space):
+    if (
+        tokens & {'sđt', 'sdt', 'phone', 'tel', 'mobile', 'hotline', 'zalo', 'contact'}
+        or ('điện thoại' in c_space) or ('dien thoai' in c_space)
+        or ('liên hệ' in c_space) or ('lien he' in c_space)
+    ):
         return '[PHONE]'
 
     if (
@@ -376,14 +460,22 @@ def _classify_pii_column(col: Any, text_cols: set[Any]) -> str | None:
     if (
         c_space in {
             'tên người mua', 'ten nguoi mua', 'khách hàng', 'khach hang', 'khách',
-            'người mua', 'nguoi mua', 'buyer', 'buyer name', 'customer', 'customer name',
-            'username', 'user name', 'họ tên', 'ho ten', 'full name', 'tên khách hàng', 'ten khach hang',
+            'người mua', 'nguoi mua', 'người nhận', 'nguoi nhan', 'buyer', 'buyer name',
+            'customer', 'customer name', 'username', 'user name', 'họ tên', 'ho ten',
+            'full name', 'tên khách hàng', 'ten khach hang',
         }
-        or bool(tokens & {'username', 'buyer'})
+        or bool(tokens & {'username', 'buyer', 'receiver', 'cccd', 'cmnd'})
         or (bool(tokens & {'tên', 'ten', 'name'}) and not bool(tokens & {'sản', 'san', 'phẩm', 'pham', 'product', 'shop'}))
         or ('khách' in tokens or 'khach' in tokens)
+        or ('người nhận' in c_space or 'nguoi nhan' in c_space)
     ):
         return '[PERSON]'
+
+    if ('địa chỉ' in c_space) or ('dia chi' in c_space) or ('address' in tokens):
+        return '[ADDRESS]'
+
+    if tokens & {'link', 'url'}:
+        return '[URL]'
 
     if tokens & {'email', 'mail'}:
         return '[EMAIL]'
@@ -391,18 +483,32 @@ def _classify_pii_column(col: Any, text_cols: set[Any]) -> str | None:
     return None
 
 
+def sanitize_excel_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+    """Chống Excel Formula Injection: thêm tiền tố ' cho ô chuỗi bắt đầu bằng =, +, -, @, tab, CR."""
+    out = df.copy()
+    for j in range(out.shape[1]):
+        if out.iloc[:, j].dtype == object or pd.api.types.is_string_dtype(out.iloc[:, j]):
+            out.iloc[:, j] = out.iloc[:, j].apply(
+                lambda v: ("'" + v) if isinstance(v, str) and v.startswith(_FORMULA_PREFIXES) else v
+            )
+    return out
+
+
 def mask_tabular_pii(
     df: pd.DataFrame, text_clean_fn: Callable[[str], str] | None = None
 ) -> pd.DataFrame:
-    """Mask PII metadata columns and optionally clean/mask all review text columns."""
+    """Mask PII metadata columns (safe for duplicate col names) and optionally clean/mask review text columns."""
     out = df.copy()
+    if out.columns.duplicated().any():
+        out.columns = _dedupe_columns(list(out.columns))
     detected_txt = set(detect_text_columns(out))
 
-    for col in out.columns:
+    for j, col in enumerate(out.columns):
         token = _classify_pii_column(col, detected_txt)
         if token is not None:
-            non_empty = out[col].notna() & (out[col].astype(str).str.strip() != '')
-            out[col] = out[col].astype(object)
+            col_s = out.iloc[:, j]
+            non_empty = col_s.notna() & (col_s.astype(str).str.strip() != '')
+            out[col] = col_s.astype(object)
             out.loc[non_empty, col] = token
 
     if text_clean_fn is not None:

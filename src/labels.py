@@ -325,19 +325,36 @@ def dedup_remove_train_neardup(
     return df_train.loc[keep_mask].reset_index(drop=True), df_dropped, max_cos
 
 
+ASPECT_COL_VI = [
+    'Hieu_Nang_Cau_Hinh',
+    'Man_Hinh_Camera',
+    'Pin_Sac',
+    'Gia_Ca_Hau_Mai',
+    'Thiet_Ke_Tong_Quan',
+]
+SENT_MAP_VI = {0: 'Tiêu cực', 1: 'Trung lập', 2: 'Tích cực'}
+
+
 def classify_silent_complaint_levels(stars, absa_mat) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Tính So_Khia_Canh_Tieu_Cuc (0..5), Muc_Do_Khieu_Nai_Ngam ('N/A'|'Không'|'Nhẹ'|'Cao') và Khieu_Nai_Ngam_4_5_Sao."""
     mat = np.asarray(absa_mat, dtype=int)
+    if mat.ndim == 1:
+        mat = mat.reshape(1, -1)
+    if mat.ndim != 2 or mat.shape[1] != 5:
+        raise ValueError(f'absa_mat phải có shape (N, 5) hoặc (5,), nhận {mat.shape}')
     neg_cnt = (mat == 1).sum(axis=1)
     pos_cnt = (mat == 3).sum(axis=1)
     n = len(mat)
     if stars is None:
         return neg_cnt, np.array(['N/A'] * n, dtype=object), np.zeros(n, dtype=bool)
 
-    s_arr = pd.to_numeric(pd.Series(stars), errors='coerce').to_numpy()
+    s_seq = [stars] if np.isscalar(stars) else list(stars)
+    if len(s_seq) != n:
+        raise ValueError(f'Độ dài stars ({len(s_seq)}) phải khớp số dòng absa_mat ({n})')
+    s_arr = pd.to_numeric(pd.Series(s_seq), errors='coerce').to_numpy()
     levels = []
     for st, nc, pc in zip(s_arr, neg_cnt, pos_cnt):
-        if np.isnan(st) or st < 4:
+        if np.isnan(st) or st < 1 or st > 5 or st < 4:
             levels.append('N/A')
         elif nc == 0:
             levels.append('Không')
@@ -351,4 +368,57 @@ def classify_silent_complaint_levels(stars, absa_mat) -> tuple[np.ndarray, np.nd
 
 def review_exact_match(y_true, y_pred) -> float:
     """Tỉ lệ review mà cả 5 khía cạnh đều dự đoán đúng. Đầu vào (N, 5)."""
-    return float((np.asarray(y_true) == np.asarray(y_pred)).all(axis=1).mean())
+    yt, yp = np.asarray(y_true), np.asarray(y_pred)
+    if len(yt) == 0:
+        return 0.0
+    return float((yt == yp).all(axis=1).mean())
+
+
+def build_absa_postprocess(
+    pred_absa,
+    aspect_conf,
+    stars,
+    is_no_content,
+    conf_th: float = 0.5057,
+) -> dict[str, list]:
+    """Hậu xử lý dùng chung cho NB06 & FastAPI: Hỗn hợp, Khia_Canh_Can_Kiem (gồm nghi sót), Khiếu nại ngầm và needs_review."""
+    mat = np.asarray(pred_absa, dtype=int)
+    if mat.ndim == 1:
+        mat = mat.reshape(1, -1)
+    n = len(mat)
+    p_sent = derive_overall_sentiment(mat)
+    mixed = (mat == 1).any(axis=1) & (mat == 3).any(axis=1)
+    overall = ['Hỗn hợp' if m else SENT_MAP_VI[int(s)] for s, m in zip(p_sent, mixed)]
+    cnt_neg, levels, is_hidden_high = classify_silent_complaint_levels(stars, mat)
+    is_empty = np.asarray(is_no_content, dtype=bool).reshape(-1)
+
+    if aspect_conf is not None:
+        conf_arr = np.asarray(aspect_conf, dtype=float)
+        if conf_arr.ndim == 1:
+            conf_arr = conf_arr.reshape(1, -1)
+        min_conf_vals = np.round(conf_arr.min(axis=-1), 4)
+        min_conf_out = [None if np.isnan(v) else float(v) for v in min_conf_vals]
+        low_conf_mask = min_conf_vals < conf_th
+        aspects_to_review = [
+            ', '.join(
+                f"{ASPECT_COL_VI[j]} (nghi sót)" if mat[i, j] == 0 else ASPECT_COL_VI[j]
+                for j in range(5)
+                if conf_arr[i, j] < conf_th
+            )
+            for i in range(n)
+        ]
+    else:
+        min_conf_out = [None] * n
+        low_conf_mask = np.zeros(n, dtype=bool)
+        aspects_to_review = [''] * n
+
+    needs_review = (low_conf_mask | is_empty).astype(bool)
+    return {
+        'overall_sentiment': overall,
+        'min_aspect_conf': min_conf_out,
+        'aspects_to_review': aspects_to_review,
+        'neg_count': cnt_neg.astype(int).tolist(),
+        'silent_levels': levels.tolist(),
+        'is_hidden_high': is_hidden_high.astype(bool).tolist(),
+        'needs_review': needs_review.tolist(),
+    }

@@ -1,12 +1,8 @@
 import os
 import re
 import sys
-import tempfile
 import unicodedata
 
-os.environ['TMP'] = os.environ['TEMP'] = 'D:/E-commerce/.tmp_run'
-os.makedirs('D:/E-commerce/.tmp_run', exist_ok=True)
-tempfile.tempdir = 'D:/E-commerce/.tmp_run'
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import pandas as pd
