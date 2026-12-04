@@ -61,3 +61,54 @@ def test_aspect_clause_texts_joins_matching_clauses():
     assert len(res) == 5
     assert 'pin trâu' in res[2] and 'pin hơi nóng' in res[2]
     assert 'màn_hình đẹp' in res[1]
+
+
+@pytest.fixture(scope='module')
+def pho():
+    from src.modeling import FrozenPhoBertExtractor
+
+    return FrozenPhoBertExtractor(warmup=False)
+
+
+def test_phobert_extract_aspect_shapes_and_frozen(pho):
+    out = pho.extract_aspect(['pin trâu , màn_hình đẹp', '', 'ừ thì vậy'])
+    assert set(out.keys()) >= {'mean', 'max', 'cls', 'aspect', 'aspect_mask'}
+    assert out['mean'].shape == (3, 768)
+    assert out['max'].shape == (3, 768)
+    assert out['cls'].shape == (3, 768)
+    assert out['aspect'].shape == (3, 5, 768)
+    assert out['aspect_mask'].shape == (3, 5)
+    assert out['aspect_mask'].dtype == bool
+    assert out['aspect_mask'][0, 2] and out['aspect_mask'][0, 1]
+    assert not out['aspect_mask'][1].any()
+    assert not out['aspect_mask'][2].any()
+    assert np.allclose(out['aspect'][1], 0.0)
+    assert np.allclose(out['aspect'][2], 0.0)
+    assert np.isfinite(out['aspect']).all()
+    assert np.isfinite(out['mean']).all() and np.isfinite(out['max']).all()
+    assert not any(p.requires_grad for p in pho.encoder.parameters())
+
+
+def test_phobert_global_mean_matches_v43(pho):
+    t = ['máy dùng mượt , pin trâu nhưng camera hơi mờ']
+    a = pho.extract_aspect(t)['mean'][0]
+    b = pho.extract(t, pooling='mean_last1')[0]
+    assert float(a @ b) > 0.98
+
+
+def test_long_text_truncation_safe(pho):
+    out = pho.extract_aspect(['pin trâu , ' * 200 + 'màn_hình đẹp'])
+    assert out['aspect_mask'][0, 2] and not out['aspect_mask'][0, 1]
+    assert np.isfinite(out['aspect']).all()
+
+
+def test_frozen_encoder_class_and_empty_list():
+    from src.aspect_features import FrozenEncoder
+
+    enc = FrozenEncoder('vinai/phobert-base-v2', max_len=128, lexicons=LEXICONS_SEG)
+    assert enc.dim == 768
+    assert not any(p.requires_grad for p in enc.encoder.parameters())
+    empty = enc.extract_aspect([])
+    assert empty['aspect'].shape == (0, 5, 768)
+    assert empty['aspect_mask'].shape == (0, 5)
+

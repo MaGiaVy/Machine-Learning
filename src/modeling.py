@@ -518,6 +518,25 @@ class FrozenPhoBertExtractor:
             return np.hstack([_l2_normalize_rows(out_m4[inv]), _l2_normalize_rows(out_mx[inv])])
         raise ValueError(f'pooling không hợp lệ: {pooling}')
 
+    def extract_aspect(
+        self,
+        texts: list[str],
+        batch_size: int = 32,
+        progress_every: int = 0,
+    ) -> dict[str, np.ndarray]:
+        """Trích xuất vector toàn câu + 5 vector pooling theo mệnh đề trong đúng 1 lượt forward đóng băng."""
+        from src.aspect_features import LEXICONS_SEG, extract_aspect_pooled
+
+        return extract_aspect_pooled(
+            self.tokenizer,
+            self.encoder,
+            texts,
+            lexicons=LEXICONS_SEG,
+            max_len=self.max_len,
+            batch_size=batch_size,
+            progress_every=progress_every,
+        )
+
 
 _CONTRAST_CUES = (
     'nhưng', 'tuy_nhiên', 'tuy nhiên', 'chỉ_tiếc', 'chỉ tiếc', 'mỗi_tội', 'mỗi tội',

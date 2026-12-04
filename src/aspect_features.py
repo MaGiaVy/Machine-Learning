@@ -35,10 +35,49 @@ LEXICONS_RAW: tuple[tuple[str, ...], ...] = tuple(tuple(ASPECT_KWS[j]) for j in 
 
 _BRACKET_RE = re.compile(r'\[[^\]]*\]')
 _PUNCT_SPLIT_RE = re.compile(r'\s*[.,;!?\n]+(?=\s|$)')
+_PUNCT_CAPTURE_RE = re.compile(r'(\s*[.,;!?\n]+(?=\s|$))')
 _CONTRAST_SPLIT_RE = re.compile(
-    r'(?<!\w)(?=(?:' + '|'.join(re.escape(c) for c in sorted(CONTRAST_CUES, key=len, reverse=True)) + r')(?!\w))'
+    r'(?<!\w)(?=(?:' + '|'.join(re.escape(c) for c in sorted(CONTRAST_CUES, key=len, reverse=True)) + r')(?!\w))',
+    flags=re.IGNORECASE,
 )
 _SPACE_RE = re.compile(r'\s+')
+
+
+def _segment_preserving_case_and_punct(text: str | None) -> list[tuple[str, bool]]:
+    """Tách văn bản thành chuỗi (chunk, is_clause) giữ nguyên chữ hoa/thường và dấu câu cho encoder có phân biệt hoa thường."""
+    if text is None or (isinstance(text, float) and np.isnan(text)):
+        return []
+    s = str(text).strip()
+    if not s:
+        return []
+
+    saved: list[str] = []
+
+    def _hold(m: re.Match) -> str:
+        saved.append(m.group(0))
+        return f'__BRK{len(saved) - 1}__'
+
+    masked = _BRACKET_RE.sub(_hold, s)
+    raw_parts = _PUNCT_CAPTURE_RE.split(masked)
+
+    chunks: list[tuple[str, bool]] = []
+    for idx, part in enumerate(raw_parts):
+        if idx % 2 == 1:
+            delim = _SPACE_RE.sub(' ', part).strip()
+            if delim:
+                chunks.append((delim, False))
+            continue
+        part = _SPACE_RE.sub(' ', part).strip()
+        if not part:
+            continue
+        for sub in _CONTRAST_SPLIT_RE.split(part):
+            sub = _SPACE_RE.sub(' ', sub).strip()
+            if not sub:
+                continue
+            for k, orig in enumerate(saved):
+                sub = sub.replace(f'__BRK{k}__', orig)
+            chunks.append((sub, True))
+    return chunks
 
 
 def split_clauses(text: str | None) -> list[str]:
@@ -113,3 +152,175 @@ def aspect_clause_texts(
         ' '.join(clauses[i] for i in range(len(clauses)) if mask[i, j])
         for j in range(len(lexicons))
     ]
+
+
+def _l2_norm_rows(arr: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    return arr / np.maximum(norms, 1e-12)
+
+
+def extract_aspect_pooled(
+    tokenizer,
+    encoder,
+    texts: list[str],
+    lexicons: tuple[tuple[str, ...], ...],
+    max_len: int = 128,
+    batch_size: int = 32,
+    progress_every: int = 0,
+) -> dict[str, np.ndarray]:
+    """1 lượt forward duy nhất qua encoder đóng băng để lấy global (mean/max/cls) và 5 vector pooling theo mệnh đề."""
+    import torch
+
+    n = len(texts)
+    n_asp = len(lexicons)
+    dim = int(encoder.config.hidden_size)
+    if n == 0:
+        return {
+            'mean': np.empty((0, dim), dtype=np.float32),
+            'max': np.empty((0, dim), dtype=np.float32),
+            'cls': np.empty((0, dim), dtype=np.float32),
+            'aspect': np.empty((0, n_asp, dim), dtype=np.float32),
+            'aspect_mask': np.zeros((0, n_asp), dtype=bool),
+        }
+
+    cls_id = tokenizer.cls_token_id if tokenizer.cls_token_id is not None else tokenizer.bos_token_id
+    sep_id = tokenizer.sep_token_id if tokenizer.sep_token_id is not None else tokenizer.eos_token_id
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+    max_body = max(int(max_len) - 1, 1)
+
+    all_ids: list[list[int]] = []
+    all_spans: list[list[tuple[int, int, np.ndarray]]] = []
+    for raw in texts:
+        chunks = _segment_preserving_case_and_punct(raw)
+        clause_texts = [c.lower() for c, is_cl in chunks if is_cl]
+        cmask = assign_clause_aspects(clause_texts, lexicons)
+        ids: list[int] = [int(cls_id)]
+        spans: list[tuple[int, int, np.ndarray]] = []
+        ci = 0
+        for chunk, is_cl in chunks:
+            if len(ids) >= max_body:
+                break
+            c_ids = tokenizer(chunk, add_special_tokens=False)['input_ids']
+            s = len(ids)
+            if c_ids:
+                ids.extend(c_ids)
+            e = min(len(ids), max_body)
+            if is_cl:
+                if e > s:
+                    spans.append((s, e, cmask[ci]))
+                ci += 1
+        ids = ids[:max_body] + [int(sep_id)]
+        all_ids.append(ids)
+        all_spans.append(spans)
+
+    order = sorted(range(n), key=lambda i: len(all_ids[i]))
+    out_mean = np.zeros((n, dim), dtype=np.float32)
+    out_max = np.zeros((n, dim), dtype=np.float32)
+    out_cls = np.zeros((n, dim), dtype=np.float32)
+    out_asp = np.zeros((n, n_asp, dim), dtype=np.float32)
+    out_mask = np.zeros((n, n_asp), dtype=bool)
+
+    device = next(encoder.parameters()).device
+    encoder.eval()
+
+    with torch.inference_mode():
+        for b_start in range(0, n, batch_size):
+            b_end = min(b_start + batch_size, n)
+            b_orig = order[b_start:b_end]
+            b_seqs = [all_ids[i] for i in b_orig]
+            b_max = max(len(s) for s in b_seqs)
+
+            inp = torch.full((len(b_seqs), b_max), int(pad_id), dtype=torch.long, device=device)
+            att = torch.zeros((len(b_seqs), b_max), dtype=torch.long, device=device)
+            for bi, seq in enumerate(b_seqs):
+                L = len(seq)
+                inp[bi, :L] = torch.tensor(seq, dtype=torch.long, device=device)
+                att[bi, :L] = 1
+
+            h = encoder(input_ids=inp, attention_mask=att).last_hidden_state.detach().cpu().to(torch.float32).numpy()
+
+            for bi, orig_i in enumerate(b_orig):
+                seq_len = len(b_seqs[bi])
+                out_cls[orig_i] = h[bi, 0]
+                valid = h[bi, :seq_len]
+                out_mean[orig_i] = valid.mean(axis=0)
+                out_max[orig_i] = valid.max(axis=0)
+
+                spans = all_spans[orig_i]
+                if spans:
+                    for j in range(n_asp):
+                        parts = [h[bi, s:e] for s, e, m in spans if m[j]]
+                        if parts:
+                            v = np.concatenate(parts, axis=0).mean(axis=0)
+                            norm = float(np.linalg.norm(v))
+                            if norm > 1e-12:
+                                out_asp[orig_i, j] = v / norm
+                                out_mask[orig_i, j] = True
+
+            if progress_every and (b_end % progress_every < batch_size or b_end == n):
+                print(f'  Aspect-pooled {b_end}/{n} ({b_end / n * 100:.1f}%)', flush=True)
+
+    return {
+        'mean': _l2_norm_rows(out_mean).astype(np.float32),
+        'max': _l2_norm_rows(out_max).astype(np.float32),
+        'cls': _l2_norm_rows(out_cls).astype(np.float32),
+        'aspect': out_asp,
+        'aspect_mask': out_mask,
+    }
+
+
+class FrozenEncoder:
+    """Bộ trích xuất đặc trưng đóng băng tổng quát cho mọi encoder HuggingFace (PhoBERT, bge-m3, ...)."""
+
+    def __init__(
+        self,
+        model_name: str,
+        max_len: int = 128,
+        lexicons: tuple[tuple[str, ...], ...] = LEXICONS_RAW,
+        device: str = 'cpu',
+    ):
+        from transformers import AutoModel, AutoTokenizer
+
+        self.model_name = model_name
+        self.max_len = int(max_len)
+        self.lexicons = lexicons
+
+        def _load_model(local_only: bool):
+            try:
+                return AutoModel.from_pretrained(model_name, add_pooling_layer=False, local_files_only=local_only)
+            except TypeError:
+                return AutoModel.from_pretrained(model_name, local_files_only=local_only)
+
+        try:
+            self.tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+            self.encoder = _load_model(local_only=True)
+        except Exception:
+            self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+            self.encoder = _load_model(local_only=False)
+
+        for p in self.encoder.parameters():
+            p.requires_grad = False
+        self.encoder.eval()
+        self.encoder.to(device)
+        self.dim = int(self.encoder.config.hidden_size)
+
+    def to(self, device: str) -> 'FrozenEncoder':
+        self.encoder.to(device)
+        return self
+
+    def extract_aspect(
+        self,
+        texts: list[str],
+        batch_size: int = 32,
+        progress_every: int = 0,
+    ) -> dict[str, np.ndarray]:
+        return extract_aspect_pooled(
+            self.tokenizer,
+            self.encoder,
+            texts,
+            lexicons=self.lexicons,
+            max_len=self.max_len,
+            batch_size=batch_size,
+            progress_every=progress_every,
+        )
+
