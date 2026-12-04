@@ -24,11 +24,12 @@ def test_health(client: TestClient):
     res = client.get("/api/health")
     assert res.status_code == 200
     data = res.json()
+    meta = json.loads((engine.MODELS_DIR / "model_metadata.json").read_text(encoding="utf-8"))
     assert data["status"] == "ok"
     assert data["phobert_available"] is True
-    assert data["active_model"] == "PhoBERT_ABSA_v4"
-    assert data["baseline_family"] == "LinearSVC"
-    assert math.isclose(data["review_conf_threshold"], 0.5057, abs_tol=1e-3)
+    assert data["active_model"] == "FrozenPhoBERT_ML_Ensemble"
+    assert data["baseline_family"] == meta["baseline_absa_v4"]["family"]
+    assert math.isclose(data["review_conf_threshold"], meta["calibration"]["review_conf_threshold"], abs_tol=1e-4)
     assert isinstance(data["temps"], list) and len(data["temps"]) == 5
 
 
@@ -41,7 +42,7 @@ def test_predict_silent_complaint_pii_and_shap(client: TestClient):
     assert res.status_code == 200
     data = res.json()
 
-    assert data["model_used"] == "PhoBERT_ABSA_v4"
+    assert data["model_used"] == "FrozenPhoBERT_ML_Ensemble"
     assert "0901234567" not in data["cleaned_text"]
     assert "[PHONE]" in data["cleaned_text"]
     assert data["star_rating"] == 5
@@ -67,7 +68,7 @@ def test_predict_fallback_and_validation(client: TestClient):
     )
     assert res.status_code == 200
     data = res.json()
-    assert data["model_used"] == "Baseline_TFIDF_LinearSVC"
+    assert data["model_used"].startswith("Baseline_TFIDF_")
     assert data["min_aspect_conf"] is None
     assert data["aspects_to_review"] is None
     assert len(data["aspects"]) == 5
@@ -185,7 +186,7 @@ def test_excel_upload_formula_sanitization_and_size_limit(client: TestClient, mo
     )
     assert res.status_code == 200
     data = res.json()
-    assert data["model_used"] == "Baseline_TFIDF_LinearSVC"
+    assert data["model_used"].startswith("Baseline_TFIDF_")
     assert data["diagnostics"]["total_rows"] == 2
     assert len(data["diagnostics"]["pii_masked_columns"]) >= 2
 
@@ -223,9 +224,11 @@ def test_insights_and_figures(client: TestClient):
     data = res.json()
 
     assert len(data["clusters"]) == 5
-    assert data["metadata"]["phobert_absa_v4"]["absa_macro_f1"] == 0.8423
+    assert data["metadata"]["phobert_absa_v4"]["absa_macro_f1"] > 0.76
+    assert "Frozen" in data["metadata"]["phobert_absa_v4"]["backbone"]
     assert len(data["figures"]) == 5
     assert any(f["filename"] == "shap_top_negative_words.png" for f in data["figures"])
+    assert any(f["filename"] == "fig_ml_models_comparison.png" for f in data["figures"])
 
     fig_res = client.get("/api/figures/shap_top_negative_words.png")
     assert fig_res.status_code == 200

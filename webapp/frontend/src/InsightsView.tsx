@@ -149,7 +149,7 @@ export default function InsightsView() {
         <div className="liquid-glass rounded-2xl p-5 space-y-3">
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-2.5">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-sky-200">
-              [SO SÁNH F1 THEO KHÍA CẠNH // PHOBERT V4 VS {base.family.toUpperCase()}]
+              [SO SÁNH F1 THEO KHÍA CẠNH // FROZEN PHOBERT + ML VS {base.family.toUpperCase()}]
             </span>
             <span className="font-mono text-xs text-slate-300/85 tabular-nums">
               CI 95% [+{ci.diff_ci95[0].toFixed(4)}, +{ci.diff_ci95[1].toFixed(4)}]

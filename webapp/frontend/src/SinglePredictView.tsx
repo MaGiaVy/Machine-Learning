@@ -21,7 +21,7 @@ const PRESETS: ReadonlyArray<Preset> = [
     text: 'Giao hàng nhanh đóng gói kỹ cho shop 5 sao, nhưng pin tụt khá nhanh còn máy chạy hơi nóng.',
   },
   {
-    label: '#B Ca khó (Conf < 0.5057)',
+    label: '#B Ca khó (Cần kiểm duyệt)',
     stars: 3,
     text: 'Mới mua hôm qua chưa kịp test kỹ pin, thấy màn hình hơi ám vàng nhẹ còn bh chưa rõ sao.',
   },
@@ -207,7 +207,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
 
   const posCount = result ? result.aspects.filter((a) => a.label_id === 3).length : 0;
   const neuCount = result ? result.aspects.filter((a) => a.label_id === 2).length : 0;
-  const threshold = result?.review_conf_threshold ?? health?.review_conf_threshold ?? 0.5057;
+  const threshold = result?.review_conf_threshold ?? health?.review_conf_threshold ?? 0.4579;
   const silent = result
     ? silentMeta(result.silent_complaint_level, result.star_rating, result.neg_count)
     : null;
@@ -330,7 +330,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
                 onChange={(e) => handleFallbackToggle(e.target.checked)}
                 className="accent-sky-400 w-3.5 h-3.5 rounded cursor-pointer"
               />
-              <span>Chạy nhanh Baseline LinearSVC (so sánh trực tiếp)</span>
+              <span>Chạy nhanh Baseline TF-IDF (so sánh trực tiếp)</span>
             </label>
           </div>
 
@@ -345,7 +345,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
               </div>
               <div className="text-sky-100/95 break-words leading-snug min-h-[2.25rem]">
                 {loading && !result
-                  ? 'Đang gọi mô hình PhoBERT-v2 5×4 ABSA...'
+                  ? 'Đang trích xuất Frozen PhoBERT & chạy ML Ensemble 5×4...'
                   : result?.segmented_text || result?.cleaned_text || '—'}
               </div>
             </div>
@@ -579,7 +579,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
                           </div>
                         ) : (
                           <span className="font-mono text-xs text-slate-300/75">
-                            Baseline LinearSVC (không có phân phối xác suất softmax)
+                            Baseline TF-IDF (chế độ đối chứng nhanh)
                           </span>
                         )}
                       </td>

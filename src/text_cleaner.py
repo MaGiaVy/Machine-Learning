@@ -126,6 +126,13 @@ _TRIPLE_RUN_RE = re.compile(r'([A-Za-zÀ-ỹ])\1{2,}', re.IGNORECASE)
 _MN_RE = re.compile(r'(?<![\w.])m\.n(?![\w.])', re.IGNORECASE)
 _COLON_V_RE = re.compile(r'(?<![:/\w]):[vV](?=\s|$|[.,!?])')
 _CAM_RE = re.compile(r'(?<!màu\s)(?<!\w)cam(?!\w)(?!\s+(?:ứng|kết|đoan|chịu))', re.IGNORECASE)
+_CO_DEU_RE = re.compile(r'(?<!\w)([Cc])ó đều(?!\w)')
+_STUCK_PUNCT_RE = re.compile(r'([A-Za-zÀ-ỹ])([.,!?]+)([A-Za-zÀ-ỹ])')
+_DOTS_REPEAT_RE = re.compile(r'\.{4,}')
+_BANG_REPEAT_RE = re.compile(r'!{3,}')
+_STAR_SPAM_RE = re.compile(r'\*{3,}')
+_BH_LEFT_NOW_RE = re.compile(r'(?:mình|tôi|em|máy|từ|đến|tới|đợi|cập nhật|xài|dùng|lúc|rồi|ròy)\s+$', re.IGNORECASE)
+_BH_RIGHT_NOW_RE = re.compile(r'^\s+(?:xài|dùng|mới|tự|vẫn|đã|lại|bị|không|hết|sao|còn|thấy|chỉ|chắc|muốn)', re.IGNORECASE)
 _SINGLE_TEENCODE = {'k': 'không', 'm': 'mình', 'v': 'vậy', 'r': 'rồi', 'j': 'gì', 'z': 'vậy'}
 _SINGLE_RE = re.compile(r'(?<![\w.:/\-])([kmvrjzKMVRJZ])(?![\w.:/\-])')
 
@@ -140,15 +147,17 @@ _PROPER_TEENCODE = {
 _TEENCODE_DICT = {
     'ko': 'không', 'kh': 'không', 'hong': 'không', 'hok': 'không', 'hk': 'không', 'kg': 'không',
     'đc': 'được', 'dc': 'được', 'đk': 'được', 'dk': 'được',
-    'sp': 'sản phẩm', 'đt': 'điện thoại', 'dt': 'điện thoại',
+    'sp': 'sản phẩm', 'đt': 'điện thoại', 'dt': 'điện thoại', 'mh': 'màn hình',
     'nv': 'nhân viên', 'nvtv': 'nhân viên tư vấn',
     'bh': 'bảo hành', 'ttbh': 'trung tâm bảo hành',
     'tgdd': 'thế giới di động', 'tgdđ': 'thế giới di động', 'tgd': 'thế giới di động',
     'đmx': 'điện máy xanh', 'dmx': 'điện máy xanh', 'fpt': 'fpt shop',
-    'mk': 'mình', 'mik': 'mình', 'mn': 'mọi người', 'mng': 'mọi người',
-    'bth': 'bình thường', 'bt': 'bình thường', 'sd': 'sử dụng',
-    'trc': 'trước', 'vs': 'với', 'cx': 'cũng',
-    'okie': 'ok', 'oke': 'ok', 'oki': 'ok',
+    'mk': 'mình', 'mik': 'mình', 'mjh': 'mình', 'mn': 'mọi người', 'mng': 'mọi người',
+    'bth': 'bình thường', 'bt': 'bình thường', 'bthuong': 'bình thường', 'sd': 'sử dụng',
+    'trc': 'trước', 'vs': 'với', 'cx': 'cũng', 'lm': 'làm', 'đag': 'đang', 'chs': 'chơi',
+    'okie': 'ok', 'oke': 'ok', 'oki': 'ok', 'okela': 'ok',
+    'sài': 'xài', 'tuột': 'tụt', 'nhìu': 'nhiều', 'nhiu': 'nhiều',
+    'lắc': 'lag', 'dật': 'giật', 'rùi': 'rồi', 'rui': 'rồi', 'wa': 'quá', 'wá': 'quá',
     'tl': 'trả lời', 'ib': 'nhắn tin', 'đh': 'đơn hàng',
     'hqua': 'hôm qua', 'hnay': 'hôm nay', 'ntn': 'như thế nào',
     'ae': 'anh em', 'ng': 'người', 'tks': 'cảm ơn',
@@ -289,11 +298,23 @@ def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()
             t = pat.sub(repl, t)
         t = _WORD_RE.sub(_dedup_word, t)
 
-    # 5. Chuẩn hóa teencode theo ngữ cảnh và ranh giới từ
+    # 5. Chuẩn hóa dấu câu dính/lặp và teencode theo ngữ cảnh, ranh giới từ
     t = re.sub(r'\s+', ' ', t).strip()
     if 'multi_teencode' not in skip:
         t = _MN_RE.sub(lambda m: _match_case(m.group(0), 'mọi người'), t)
         t = _COLON_V_RE.sub(' haha ', t)
+        t = _CO_DEU_RE.sub(lambda m: f'{m.group(1)}ó điều', t)
+    if 'elongation' not in skip:
+        t = _DOTS_REPEAT_RE.sub('...', t)
+        t = _BANG_REPEAT_RE.sub('!', t)
+        t = _STAR_SPAM_RE.sub(' ', t)
+        # Tách dấu câu dính giữa hai từ (vd: 'mượt.pin' -> 'mượt. pin'), bảo vệ 'chụp.net'
+        def _split_punct(m: re.Match) -> str:
+            left_ctx = t[max(0, m.start() - 4):m.end() + 3].lower()
+            if 'chụp.net' in left_ctx:
+                return m.group(0)
+            return f'{m.group(1)}{m.group(2)} {m.group(3)}'
+        t = _STUCK_PUNCT_RE.sub(_split_punct, t)
     if 'cam' not in skip:
         t = _CAM_RE.sub(lambda m: _match_case(m.group(0), 'camera'), t)
 
@@ -318,6 +339,11 @@ def clean_text(text: str, lowercase: bool = False, skip: frozenset = frozenset()
             low = tok.lower()
             if low == 'kg' and re.search(r'\d\s+$', t_before_multi[max(0, m.start() - 16):m.start()]):
                 return tok
+            if low == 'bh':
+                left_w = t_before_multi[max(0, m.start() - 24):m.start()]
+                right_w = t_before_multi[m.end():min(len(t_before_multi), m.end() + 24)]
+                if _BH_LEFT_NOW_RE.search(left_w) or _BH_RIGHT_NOW_RE.search(right_w):
+                    return _match_case(tok, 'bây giờ')
             return _match_case(tok, _TEENCODE_DICT[low])
 
         t = _MULTI_TEENCODE_RE.sub(_repl_multi, t)

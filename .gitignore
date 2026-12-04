@@ -77,3 +77,7 @@ models/phobert_absa_v4/*.pt
 webapp/data/
 webapp/frontend/node_modules/
 webapp/frontend/dist/
+
+# Cached frozen PhoBERT feature arrays (~50 MB, reproducible)
+data/processed/phobert_frozen_embeddings.npz
+data/processed/v43_oof_cache.npz

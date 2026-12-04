@@ -57,7 +57,7 @@ export default function App() {
     '--glass-blur': glassMode.blur,
   } as CSSProperties;
 
-  const threshold = health?.review_conf_threshold ?? 0.5057;
+  const threshold = health?.review_conf_threshold ?? 0.4579;
   const statusLabel = health
     ? `${health.active_model} ONLINE`
     : healthOffline

@@ -185,15 +185,36 @@ def test_notebook04_v4_imports_syntax_and_early_stopping():
     assert 'hp_candidates' not in full_src
     assert 'src.modeling' in full_src
     assert 'src.labels' in full_src
-    assert 'src.text_cleaner' in full_src
     assert 'split_dev_three_way' in full_src
-    assert 'init_semantic_pii_embeddings' in full_src
-    assert 'dynamic_collate_fn' in full_src
-    assert 'PhoBertABSA' in full_src
+    assert 'FrozenPhoBertExtractor' in full_src
+    assert 'build_hybrid_features' in full_src
     assert 'ABSATemperatureScaler' in full_src
     assert 'tune_absa_calib_threshold' in full_src
-    assert 'CrossEntropyLoss' in full_src
-    assert 'PATIENCE = 2' in full_src and 'break' in full_src
+    # Đảm bảo 0 fine-tune PhoBERT: chỉ dùng mô hình Máy học cổ điển
+    assert 'optimizer.step' not in full_src
+    assert 'CrossEntropyLoss' not in full_src
+    for clf_name in ('LogisticRegression', 'LinearSVC', 'SVC', 'LGBMClassifier', 'XGBClassifier'):
+        assert clf_name in full_src
     assert 'dev_pred_phobert.csv' in full_src and 'test_pred_phobert.csv' in full_src
     assert 'calibration.json' in full_src
-    assert 'phobert_absa_outputs_v4.zip' in full_src
+    assert 'phobert_ml_absa_v4.pkl' in full_src
+
+
+def test_v43_domain_features_and_class_multipliers():
+    from src.modeling import apply_class_multipliers, extract_domain_features
+
+    feats = extract_domain_features([
+        'màn_hình đẹp nhưng pin tụt nhanh quá !',
+        'máy tốt ổn định',
+    ])
+    assert feats.shape == (2, 30)
+    assert np.isfinite(feats).all()
+    assert feats[0, 5] == 1.0 and feats[1, 5] == 0.0  # contrast cue 'nhưng'
+    assert feats[0, 12] > 0.0  # negative keyword after 'nhưng'
+
+    probs = np.full((2, 5, 4), 0.25)
+    mult = np.ones((5, 4))
+    mult[:, 2] = 2.0
+    adj = apply_class_multipliers(probs, mult)
+    assert np.allclose(adj.sum(axis=-1), 1.0, atol=1e-6)
+    assert (adj[:, :, 2] > adj[:, :, 0]).all()

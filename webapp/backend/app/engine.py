@@ -38,7 +38,11 @@ from src.labels import (  # noqa: E402
     ASPECT_GROUPS,
     build_absa_postprocess,
 )
-from src.modeling import MAX_LEN_ABSA, load_phobert_absa_mmap  # noqa: E402
+from src.modeling import (  # noqa: E402
+    MAX_LEN_ABSA,
+    load_phobert_ml_bundle,
+    predict_phobert_ml_probs,
+)
 from src.text_cleaner import check_no_content, clean_text, segment_words  # noqa: E402
 
 MODELS_DIR = REPO_ROOT / "models"
@@ -128,12 +132,12 @@ class VoCEngine:
         self.phobert_bundle: dict[str, Any] | None = (
             None
             if skip_phobert
-            else load_phobert_absa_mmap(str(MODELS_DIR / "phobert_absa_v4"), dropout=0.2, warmup=True)
+            else load_phobert_ml_bundle(str(MODELS_DIR / "phobert_ml_absa_v4.pkl"), warmup=True)
         )
 
         if self.phobert_bundle is not None:
             self.review_conf_threshold = float(self.phobert_bundle["review_conf_threshold"])
-            self.temps = [round(float(t), 6) for t in self.phobert_bundle["scaler"].temps]
+            self.temps = [round(float(t), 6) for t in self.phobert_bundle["temps"]]
         else:
             calib = self.metadata.get("calibration", {})
             self.review_conf_threshold = float(calib.get("review_conf_threshold", 0.5057))
@@ -145,7 +149,9 @@ class VoCEngine:
 
     @property
     def active_model(self) -> str:
-        return "PhoBERT_ABSA_v4" if self.phobert_bundle is not None else f"Baseline_TFIDF_{self.baseline_family}"
+        if self.phobert_bundle is not None:
+            return str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_Ensemble"))
+        return f"Baseline_TFIDF_{self.baseline_family}"
 
     def _compute_shap_tokens(self, X_tf) -> list[dict[str, Any]]:
         items: list[tuple[float, int, float]] = []
@@ -162,18 +168,14 @@ class VoCEngine:
             for _, idx, w in items[:10]
         ]
 
-    def _phobert_logits_batch(self, seg_texts: list[str]) -> np.ndarray:
+    def _extract_frozen_emb_batch(self, seg_texts: list[str], batch_size: int = 32) -> np.ndarray:
         assert self.phobert_bundle is not None
         with self._infer_lock:
-            enc = self.phobert_bundle["tokenizer"](
+            return self.phobert_bundle["extractor"].extract(
                 seg_texts,
-                padding=True,
-                truncation=True,
-                max_length=MAX_LEN_ABSA,
-                return_tensors="pt",
+                batch_size=batch_size,
+                pooling=self.phobert_bundle["pooling"],
             )
-            with torch.no_grad():
-                return self.phobert_bundle["model"](enc["input_ids"], enc["attention_mask"]).numpy()
 
     def predict_one(
         self,
@@ -190,10 +192,11 @@ class VoCEngine:
         use_phobert = (self.phobert_bundle is not None) and (not force_fallback)
         if use_phobert:
             assert self.phobert_bundle is not None
-            model_used = "PhoBERT_ABSA_v4"
-            logits = self._phobert_logits_batch([seg])
-            probs = self.phobert_bundle["scaler"].predict_probs(logits[0])
-            pred_absa = probs.argmax(axis=-1).astype(int)
+            model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_Ensemble"))
+            emb = self._extract_frozen_emb_batch([seg], batch_size=1)
+            probs_all, pred_all = predict_phobert_ml_probs(self.phobert_bundle, [seg], precomputed_emb=emb)
+            probs = probs_all[0]
+            pred_absa = pred_all[0]
             aspect_conf = probs.max(axis=-1)
         else:
             model_used = f"Baseline_TFIDF_{self.baseline_family}"
@@ -286,7 +289,7 @@ class VoCEngine:
         n_rows = len(df)
         if n_rows == 0:
             model_used = (
-                "PhoBERT_ABSA_v4"
+                self.active_model
                 if (self.phobert_bundle is not None and not force_fallback)
                 else f"Baseline_TFIDF_{self.baseline_family}"
             )
@@ -307,24 +310,27 @@ class VoCEngine:
         else:
             seg_texts = df["sentence_seg"].fillna("").astype(str).tolist()
             use_phobert = False
-            probe_logits: np.ndarray | None = None
+            probe_emb: np.ndarray | None = None
             probe_n = min(8, n_rows)
 
             if self.phobert_bundle is not None and not force_fallback:
                 t_probe = time.perf_counter()
-                probe_logits = self._phobert_logits_batch(seg_texts[:probe_n])
+                probe_emb = self._extract_frozen_emb_batch(seg_texts[:probe_n], batch_size=probe_n)
                 est_total = ((time.perf_counter() - t_probe) / probe_n) * n_rows
                 if est_total <= max_wait_sec:
                     use_phobert = True
 
             if use_phobert:
-                assert self.phobert_bundle is not None and probe_logits is not None
-                model_used = "PhoBERT_ABSA_v4"
-                all_logits = [probe_logits]
-                for start in range(probe_n, n_rows, 32):
-                    all_logits.append(self._phobert_logits_batch(seg_texts[start : start + 32]))
-                probs = self.phobert_bundle["scaler"].predict_probs(np.concatenate(all_logits, axis=0))
-                pred_absa = probs.argmax(axis=-1).astype(int)
+                assert self.phobert_bundle is not None and probe_emb is not None
+                model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_Ensemble"))
+                if n_rows > probe_n:
+                    rest_emb = self._extract_frozen_emb_batch(seg_texts[probe_n:], batch_size=32)
+                    all_emb = np.vstack([probe_emb, rest_emb])
+                else:
+                    all_emb = probe_emb
+                probs, pred_absa = predict_phobert_ml_probs(
+                    self.phobert_bundle, seg_texts, precomputed_emb=all_emb
+                )
                 aspect_conf = probs.max(axis=-1)
                 asp_th = self.review_conf_threshold
             else:

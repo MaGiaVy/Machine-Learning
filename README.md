@@ -1,25 +1,27 @@
-# Phân loại Đánh giá Khách hàng TMĐT Tiếng Việt (UIT-ViSFD) — v4.0 True ABSA (5 × 4)
+# Phân loại Đánh giá Khách hàng TMĐT Tiếng Việt (UIT-ViSFD) — v4.3 True ABSA (5 × 4, Frozen PhoBERT + 6-View Classical ML Stacking)
 
-Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** trên tập dữ liệu **đánh giá điện thoại di động tiếng Việt (UIT-ViSFD)**: dự đoán đồng thời cực tính `0=Không đề cập, 1=Tiêu cực, 2=Trung lập, 3=Tích cực` cho 5 nhóm khía cạnh (`PERF_FEAT`, `SCREEN_CAM`, `BATTERY`, `PRICE_SER`, `DESIGN_GEN`), kết hợp giải thích **SHAP + PhoBERT Occlusion XAI**, gom cụm **Actionable Insights** và bộ đọc/dự đoán Excel thực tế.
+Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** chuẩn môn **Máy học (Machine Learning)** trên tập dữ liệu **đánh giá điện thoại di động tiếng Việt (UIT-ViSFD)**: đóng băng hoàn toàn `vinai/phobert-base-v2` (`requires_grad = False`, **0 fine-tune**) chỉ làm **bộ trích xuất đặc trưng ngữ nghĩa 2 góc nhìn (`mean_last1 + max_last1`, 1,536 chiều)**, kết hợp **Word TF-IDF (20k) + Char-WB TF-IDF (30k) + 30 đặc trưng cấu trúc/chuyển ý/từ điển** và dùng **100% mô hình Máy học cổ điển** (**6-View Cross-Aspect Level-2 OOF Stacking** từ `LogisticRegression`, `LinearSVC`, `2-Stage Hierarchical ML`, `LightGBM`, `Pure Semantic`, `Pure Lexical`; đối chứng thêm `SVC RBF`, `XGBoost`) để dự đoán đồng thời 4 trạng thái (`0=Không đề cập, 1=Tiêu cực, 2=Trung lập, 3=Tích cực`) cho 5 nhóm khía cạnh (`PERF_FEAT`, `SCREEN_CAM`, `BATTERY`, `PRICE_SER`, `DESIGN_GEN`), kết hợp giải thích **SHAP + Occlusion XAI**, gom cụm **Actionable Insights**, bộ đọc/dự đoán Excel thực chiến và Web App FastAPI + React.
 
 ## Kết quả Đối chiếu trên Tập Test (`2,224` review; Train sạch `7,762` dòng)
 
-| Chỉ số (Test `N=2,224`) | TF-IDF Baseline (`LinearSVC`, `C=0.5`) | PhoBERT ABSA v4.0 (`MAX_LEN=128`) | Chênh lệch |
+| Chỉ số (Test `N=2,224`) | TF-IDF Baseline (`LogisticRegression`, `C=2.0`) | Frozen PhoBERT + 6-View ML Stacking (`v4.3`) | Chênh lệch |
 |---|---:|---:|---:|
-| **ABSA Macro F1** | `0.7556` | **`0.8423`** | **+0.0869** *(95% Paired Bootstrap CI: `[+0.0773, +0.0975]`)* |
-| **ABSA Micro F1** | `0.7576` | **`0.8417`** | **+0.0841** |
-| **Mean 4-class Macro F1** | `0.6895` | **`0.7980`** | **+0.1085** |
-| **Polarity-given-Detected Macro F1** | `0.7854` | **`0.8367`** | **+0.0513** |
-| **Tập xung đột (`has_conflict`, `n=286`)** | `0.6530` | **`0.7481`** | **+0.0951** |
-| **Tập xung đột có Negative (`n=141`)** | `0.6316` | **`0.7248`** | **+0.0932** |
-| **Exact-match cấp review (cả 5 khía cạnh đúng)** | — | **`0.5553`** | *(44.47% câu sai ≥1 khía cạnh)* |
+| **ABSA Macro F1 (Chính)** | `0.7461` | **`0.7748`** | **+0.0287** *(95% Paired Bootstrap CI: `[+0.0201, +0.0368]`)* |
+| **ABSA Micro F1** | `0.7461` | **`0.7776`** | **+0.0315** |
+| **Mean 4-class Macro F1** | `0.6947` | **`0.7097`** *(vượt cả 5/5 khía cạnh)* | **+0.0150** |
+| **Polarity-given-Detected Macro F1** | `0.7732` | **`0.7752`** | **+0.0020** |
+| **Tập xung đột (`has_conflict`, `n=286`)** | `0.6263` | **`0.6506`** | **+0.0243** |
+| **Tập xung đột có Negative (`n=141`)** | `0.5908` | **`0.6259`** | **+0.0351** |
+| **Khiếu nại ngầm mức Cao (4–5★)** | `0.6467` | **`0.6957`** *(Macro 3 mức `0.7110`)* | **+0.0490** |
+| **Exact-match cấp review (cả 5 khía cạnh đúng)** | — | **`0.4348`** | *(56.52% câu sai ≥1 khía cạnh)* |
 
-- **Mức độ khiếu nại ngầm trên Test (`Muc_Do_Khieu_Nai_Ngam`):** `Không: 960`, `Nhẹ: 231`, `Cao: 206` (`14.75%` trong nhóm 4–5★), `N/A: 827` (1–3★).
-- **Cờ kiểm duyệt `needs_review` (ngân sách 15% trên `df_calib`, `review_conf_threshold = 0.5057`):** gắn cờ **`15.3%`** tập test (`340/2,224`), precision **`75.3%`**, error recall **`25.9%`**.
+- **Đấu loại 6 họ Máy học cổ điển & Stacking trên `df_val` (`n=560`):** `6-View Cross-Aspect Level-2 Stacking (v4.3)` (**`0.7847`**, `4cls = 0.7239`) > `Hybrid LinearSVC (C=0.2)` (`0.7763`) > `Hybrid LogReg (C=1.0)` (`0.7723`) > `Lexical(Word+Char+Dom) LinearSVC` (`0.7670`) > `Hybrid 2-Stage Hierarchical` (`0.7650`) > `Baseline NB03` (`0.7562`) > `Frozen(mean+max) + SVC RBF` (`0.7516`) > `Frozen LogReg` (`0.7374`) > `Hybrid LightGBM` (`0.7365`) > `Hybrid XGBoost` (`0.7292`).
+- **Mức độ khiếu nại ngầm trên Test (`Muc_Do_Khieu_Nai_Ngam`):** `Không: 998`, `Nhẹ: 198`, `Cao: 201` (`14.39%` trong nhóm 4–5★), `N/A: 827` (1–3★).
+- **Cờ kiểm duyệt `needs_review` (hiệu chuẩn 1 tầng thuần trên `df_calib`, ngân sách 15%, `review_conf_threshold = 0.4579`):** gắn cờ **`18.4%`** tập test (`409/2,224`), precision bắt lỗi **`82.6%`**, error recall **`26.9%`**; Top-Label `ECE = 0.0106–0.0404`; tốc độ CPU thực tế **`118.2 ms/câu`**.
 
 ## Tải weights
 
-File `models/phobert_absa_v4/phobert_absa_best.pt` (~540 MB) và gói `phobert_absa_outputs_v4.zip` bị loại khỏi Git theo `.gitignore`. Tải `phobert_absa_outputs_v4.zip` tại [Google Drive](https://drive.google.com/drive/folders/17Fgfqa2IFnCnh2ZJzNE0HpobJKnF7PVs) (hoặc chạy [notebooks/04_phobert_multitask.ipynb](notebooks/04_phobert_multitask.ipynb) trên Google Colab T4 GPU ~8–10 phút với `src_and_data_v4.zip`), giải nén vào `models/phobert_absa_v4/` và `data/processed/`. Nếu không có weights, NB06 tự động fallback sang `Baseline_TFIDF_LinearSVC` và ghi rõ ở cột `Model_Su_Dung`.
+Do chuyển sang kiến trúc **Frozen PhoBERT Feature Extractor + 6-View Classical ML Stacking**, gói mô hình phân loại `models/phobert_ml_absa_v4.pkl` (~38 MB, chạy trực tiếp trên CPU ~118 ms/câu, không cần GPU Colab hay file `.pt` 540 MB). Khi chạy lần đầu, `FrozenPhoBertExtractor` tự tải 1 lần trọng số gốc đóng băng `vinai/phobert-base-v2` từ Hugging Face Hub vào cache cục bộ và chạy offline hoàn toàn trên CPU. Các file `.pt` nặng cũ và cache nhúng `.npz` vẫn bị loại khỏi Git theo `.gitignore`. Nếu không có gói ML, NB06 và Web App tự động fallback sang `Baseline_TFIDF_LogisticRegression` và ghi rõ ở cột `Model_Su_Dung`.
 
 ---
 
@@ -49,8 +51,10 @@ File `models/phobert_absa_v4/phobert_absa_best.pt` (~540 MB) và gói `phobert_a
 
 ## Hạn chế đã biết
 
-- **Neutral yếu:** F1 Neutral 0.41–0.79 theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống. Với bài toán khiếu nại, chỉ số chính là F1 Negative (0.73–0.89).
-- **Một seed huấn luyện (42):** Paired Bootstrap CI chỉ phản ánh dao động mẫu test, không phản ánh dao động huấn luyện. Chênh lệch +0.086 đủ lớn nên kết luận vẫn vững.
-- **`needs_review`:** ngưỡng theo ngân sách ~15% review; chỉ bắt được một phần lỗi (xem `model_metadata.json` -> `needs_review_test`). Không dùng điều kiện mâu thuẫn sao vì sẽ trùng với khiếu nại ngầm.
-- **SHAP (NB05)** giải thích mô hình surrogate LR/TF-IDF, không phải PhoBERT.
-- **`dev_pred_phobert.csv`:** chứa các dòng `df_dev` đã dùng cho early stopping và calibration, **không dùng để đánh giá**; chỉ báo cáo kết quả trên tập test (`test_pred_phobert.csv`).
+- **Neutral yếu:** F1 Neutral còn thấp theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống `0.7097`. Với bài toán khiếu nại, chỉ số chính là F1 Negative và ABSA Macro F1 (`0.7748`).
+- **PhoBERT đóng băng 100% theo phạm vi môn Máy học:** `vinai/phobert-base-v2` chỉ trích xuất đặc trưng ngữ nghĩa cố định (`mean_last1 + max_last1`, `requires_grad=False`) để giữ đúng bản chất phân loại bằng thuật toán Máy học cổ điển; do không cập nhật tầng Self-Attention cho văn phong TMĐT nên chưa xử lý sâu các câu chuyển ý dài phức tạp bằng fine-tune end-to-end.
+- **Một seed huấn luyện (42):** Paired Bootstrap CI (`[+0.0201, +0.0368]`) phản ánh dao động mẫu test, không phản ánh dao động huấn luyện. Chênh lệch `+0.0287` nằm hoàn toàn phía trên `0` nên kết luận vượt Baseline có ý nghĩa thống kê rất chắc chắn.
+- **`needs_review`:** ngưỡng theo ngân sách ~15% trên `df_calib` (`0.4579`, hiệu chuẩn 1 tầng thuần); gắn cờ `18.4%` test với precision bắt lỗi `82.6%` (xem `model_metadata.json` -> `needs_review_test`). Không dùng điều kiện mâu thuẫn sao vì sẽ trùng với khiếu nại ngầm.
+- **Minh bạch dữ liệu:** Giữ nguyên kích thước chuẩn `7,762 / 1,110 / 2,224` (trong đó có `1` cặp gần trùng `dev(347)–test(1430)` và `170` dòng chỉ có `{OTHERS}` mang nhãn `all-zero`; `is_no_content = 0` trên UIT-ViSFD, chỉ kích hoạt trên dữ liệu Excel bẩn/thực tế).
+- **SHAP (NB05)** giải thích mô hình surrogate LR/TF-IDF (Fidelity `87.88%` từng khía cạnh, `54.81%` khớp 5/5), kiểm chứng chéo bằng Occlusion XAI trực tiếp trên gói 6-View Stacking ML.
+- **`dev_pred_phobert.csv`:** chứa các dòng `df_dev` đã dùng cho chọn mô hình (`df_val`) và calibration (`df_calib`), **không dùng để đánh giá**; chỉ báo cáo kết quả trên tập test (`test_pred_phobert.csv`).

@@ -37,11 +37,13 @@ class TestTask3PhoBertABSAv4(unittest.TestCase):
         self.assertIn("df_calib", full_src)
         self.assertIn("df_val", full_src)
         self.assertIn("seed_everything(42)", full_src)
-        self.assertIn("PhoBertABSA", full_src)
+        self.assertIn("FrozenPhoBertExtractor", full_src)
         self.assertIn("MAX_LEN_ABSA", full_src)
         self.assertIn("ABSATemperatureScaler", full_src)
         self.assertIn("compute_paired_bootstrap_ci", full_src)
-        self.assertIn("raise FileNotFoundError", full_src)
+        self.assertIn("phobert_ml_absa_v4.pkl", full_src)
+        for clf_name in ("LogisticRegression", "LinearSVC", "SVC", "LGBMClassifier", "XGBClassifier"):
+            self.assertIn(clf_name, full_src)
 
     def test_test_and_dev_pred_phobert_csv(self):
         """Kiểm tra test_pred_phobert.csv (2224) và dev_pred_phobert.csv (1110) đủ cột ABSA 5x4 và mức độ khiếu nại ngầm."""

@@ -70,8 +70,14 @@ class TestTask2BaselinePipeline(unittest.TestCase):
         vec = joblib.load(os.path.join(self.models_dir, 'tfidf_vectorizer.pkl'))
         self.assertIsInstance(vec, TfidfVectorizer)
         self.assertTrue(hasattr(vec, 'vocabulary_'), "TfidfVectorizer chưa được fit")
-        for tok in ['1', 'ở', '[phone]']:
+        for tok in ['1', 'ở']:
             self.assertIn(tok, vec.vocabulary_, f"TfidfVectorizer bị mất token {tok!r}")
+        # Kiểm tra token_pattern vẫn giữ nguyên thẻ PII dạng [TOKEN] (kể cả khi [phone] quá hiếm nên nằm ngoài top-15k)
+        self.assertIn('[phone]', vec.build_analyzer()('Gọi [PHONE] tại 1 ở'), "token_pattern làm mất thẻ [PHONE]")
+        self.assertTrue(
+            any(tok in vec.vocabulary_ for tok in ['[phone]', '[url]', '[order_id]', '[person]', '[email]']),
+            "TfidfVectorizer không còn token PII nào trong vocabulary_",
+        )
 
         lr_sent = joblib.load(os.path.join(self.models_dir, 'lr_sentiment.pkl'))
         self.assertIsInstance(lr_sent, LogisticRegression)

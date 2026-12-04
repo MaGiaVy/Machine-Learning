@@ -31,11 +31,11 @@ _FILE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _FEEDBACK_LOCK = threading.Lock()
 
 CURATED_FIGURES: list[tuple[str, str]] = [
+    ("fig_ml_models_comparison.png", "Đấu Loại 5 Họ Mô Hình Máy Học Trên Đặc Trưng Frozen PhoBERT & Hybrid"),
+    ("fig_per_aspect_f1_comparison.png", "So Sánh 4-Class Macro-F1 Theo Khía Cạnh (Frozen PhoBERT + ML vs Baseline TF-IDF)"),
+    ("fig_absa_v4_confusion.png", "Ma Trận Nhầm Lẫn True ABSA 5×4 (Frozen PhoBERT + ML Ensemble)"),
     ("shap_top_negative_words.png", "Top 15 Từ Khóa Đẩy Mạnh Về Cực Tính Tiêu Cực (Linear SHAP)"),
-    ("fig_absa_v4_confusion.png", "Ma Trận Nhầm Lẫn True ABSA 5×4 (PhoBERT v4.0)"),
-    ("fig_per_aspect_f1_comparison.png", "So Sánh 4-Class Macro-F1 Theo Khía Cạnh (PhoBERT vs LinearSVC)"),
-    ("fig_phobert_training_curve.png", "Đường Cong Huấn Luyện PhoBERT ABSA v4.0"),
-    ("fig_pipeline_architecture.png", "Kiến Trúc Tổng Thể Hệ Thống VoC-Insight v4.1"),
+    ("fig_pipeline_architecture.png", "Kiến Trúc Tổng Thể Hệ Thống VoC-Insight v4.2"),
 ]
 
 
@@ -90,8 +90,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="VoC-Insight v4.1 API",
-    version="4.1.0",
+    title="VoC-Insight v4.3 API",
+    version="4.3.0",
     lifespan=lifespan,
 )
 

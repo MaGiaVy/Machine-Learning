@@ -184,7 +184,7 @@ export default function ExcelBatchView() {
               onChange={(e) => setForceFallback(e.target.checked)}
               className="accent-sky-400 w-3.5 h-3.5 rounded cursor-pointer"
             />
-            <span>Chạy nhanh Baseline LinearSVC cho file batch</span>
+            <span>Chạy nhanh Baseline TF-IDF cho file batch</span>
           </label>
 
           <div className="relative z-10 space-y-2">

@@ -1,87 +1,195 @@
 {
-  "version": "v4.0_true_absa_5x4",
+  "version": "v4.3_frozen_phobert_6view_stacking_5x4",
+  "paradigm": "Frozen vinai/phobert-base-v2 (mean+max, 0 fine-tune) + Word/Char/Domain Hybrid + 6-View Cross-Aspect Level-2 OOF Stacking",
   "dataset": "UIT-ViSFD E-Commerce (7762 train / 250 eyeball / 300 calib / 560 val / 2224 test)",
   "max_len": 128,
   "calibration": {
     "temps": [
-      0.737698,
-      0.67132,
-      0.575145,
-      0.768413,
-      0.739686
+      1.261188,
+      1.057059,
+      0.990411,
+      1.069297,
+      0.856219
     ],
     "review_budget": 0.15,
-    "review_conf_threshold": 0.5057,
-    "calib_budget_precision": 0.7556,
-    "calib_budget_error_recall": 0.2313
+    "review_conf_threshold": 0.4579,
+    "calib_budget_precision": 0.8444,
+    "calib_budget_error_recall": 0.2171
   },
   "needs_review_test": {
     "review_budget": 0.15,
-    "review_conf_threshold": 0.5057,
-    "test_flag_rate": 0.1529,
-    "test_error_rate": 0.4447,
-    "test_precision": 0.7529,
-    "test_error_recall": 0.2588
+    "review_conf_threshold": 0.4579,
+    "test_flag_rate": 0.1839,
+    "test_error_rate": 0.5652,
+    "test_precision": 0.8264,
+    "test_error_recall": 0.2689
   },
-  "note_seed": "Paired bootstrap CI chi phan anh dao dong mau test (1 seed huan luyen = 42).",
+  "note_seed": "Paired bootstrap CI phan anh dao dong mau test (1 seed = 42); PhoBERT dong bang 100% chi trich xuat dac trung; Level-2 Stacking hoc tren 5-fold OOF Train.",
   "phobert_absa_v4": {
-    "backbone": "vinai/phobert-base-v2",
-    "absa_micro_f1": 0.8417,
-    "absa_macro_f1": 0.8423,
-    "mean_4cls_macro_f1": 0.798,
+    "backbone": "vinai/phobert-base-v2 (Frozen Feature Extractor: mean_last1 + max_last1)",
+    "classifier": "6-View Cross-Aspect Level-2 OOF Stacking (LogReg + LinearSVC + 2-Stage + LightGBM + Sem + Lex -> Logit Meta C=0.1, power=0.25)",
+    "pooling": "mean_max",
+    "emb_weight": 1.2,
+    "char_weight": 0.8,
+    "domain_weight": 0.4,
+    "absa_micro_f1": 0.7776,
+    "absa_macro_f1": 0.7748,
+    "mean_4cls_macro_f1": 0.7097,
     "per_aspect_4cls_f1": [
-      0.7723,
-      0.8345,
-      0.818,
-      0.8268,
-      0.7381
+      0.6913,
+      0.7352,
+      0.7292,
+      0.7677,
+      0.625
     ],
-    "polarity_given_detected_macro_f1": 0.8367,
+    "polarity_given_detected_macro_f1": 0.7752,
     "majority_4cls_macro_f1": 0.1693,
     "all1_presence_macro_f1": 0.6789,
-    "conflict_absa_macro_f1": 0.7481,
-    "conflict_with_neg_absa_macro_f1": 0.7248,
+    "conflict_absa_macro_f1": 0.6506,
+    "conflict_with_neg_absa_macro_f1": 0.6259,
     "paired_bootstrap_ci_vs_baseline": {
       "metric": "absa_macro_f1",
       "n_boot": 1000,
-      "a_mean": 0.8422,
+      "a_mean": 0.7748,
       "a_ci95": [
-        0.8323,
-        0.8515
+        0.7642,
+        0.7859
       ],
-      "b_mean": 0.7553,
+      "b_mean": 0.7461,
       "b_ci95": [
-        0.7442,
-        0.7657
+        0.7349,
+        0.7571
       ],
-      "diff_mean": 0.0869,
+      "diff_mean": 0.0287,
       "diff_ci95": [
-        0.0773,
-        0.0975
+        0.0201,
+        0.0368
       ]
     },
     "silent_complaint_dist_test": {
-      "Không": 960,
+      "Không": 998,
       "N/A": 827,
-      "Nhẹ": 231,
-      "Cao": 206
+      "Cao": 201,
+      "Nhẹ": 198
     },
-    "review_exact_match": 0.5553
+    "silent_complaint_macro_f1": 0.711,
+    "silent_complaint_high_f1": 0.6957,
+    "top_label_ece": {
+      "PERF_FEAT": 0.0404,
+      "SCREEN_CAM": 0.0144,
+      "BATTERY": 0.0106,
+      "PRICE_SER": 0.0212,
+      "DESIGN_GEN": 0.0313
+    },
+    "review_exact_match": 0.4348
   },
   "baseline_absa_v4": {
-    "absa_micro_f1": 0.7576,
-    "absa_macro_f1": 0.7556,
-    "mean_4cls_macro_f1": 0.6895,
+    "absa_micro_f1": 0.7461,
+    "absa_macro_f1": 0.7461,
+    "mean_4cls_macro_f1": 0.6947,
     "per_aspect_4cls_f1": [
-      0.6427,
-      0.7309,
-      0.7251,
-      0.7421,
-      0.6068
+      0.654,
+      0.726,
+      0.7262,
+      0.7464,
+      0.6207
     ],
-    "polarity_given_detected_macro_f1": 0.7854,
+    "polarity_given_detected_macro_f1": 0.7732,
     "majority_4cls_macro_f1": 0.1693,
     "all1_presence_macro_f1": 0.6789,
-    "family": "LinearSVC"
-  }
+    "family": "LogisticRegression",
+    "silent_complaint_high_f1": 0.6467
+  },
+  "ml_tournament_val": [
+    {
+      "model": "6-View Cross-Aspect L2 Stacking (v4.3)",
+      "feature_set": "150 OOF Logit + Dom",
+      "family": "StackingL2(6-View)",
+      "val_absa_macro_f1": 0.7847,
+      "val_4cls_macro_f1": 0.7239,
+      "val_pol_det_f1": 0.7987,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "Hybrid + LinearSVC (C=0.2 anti-overfit)",
+      "feature_set": "Hybrid (Full 51.6k)",
+      "family": "LinearSVC",
+      "val_absa_macro_f1": 0.7763,
+      "val_4cls_macro_f1": 0.684,
+      "val_pol_det_f1": 0.7792,
+      "train_absa_macro_f1": 0.9433
+    },
+    {
+      "model": "Hybrid + LogisticRegression (C=1.0)",
+      "feature_set": "Hybrid (Full 51.6k)",
+      "family": "LogisticRegression",
+      "val_absa_macro_f1": 0.7723,
+      "val_4cls_macro_f1": 0.7011,
+      "val_pol_det_f1": 0.7884,
+      "train_absa_macro_f1": 0.9149
+    },
+    {
+      "model": "Lexical(Word+Char+Dom) + LinearSVC",
+      "feature_set": "Word20k+Char30k+Dom30",
+      "family": "LinearSVC",
+      "val_absa_macro_f1": 0.767,
+      "val_4cls_macro_f1": 0.6904,
+      "val_pol_det_f1": 0.7803,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "Hybrid 2-Stage Hierarchical ML",
+      "feature_set": "Hybrid (Full 51.6k)",
+      "family": "TwoStageHierarchical",
+      "val_absa_macro_f1": 0.765,
+      "val_4cls_macro_f1": 0.6964,
+      "val_pol_det_f1": 0.7837,
+      "train_absa_macro_f1": 0.9263
+    },
+    {
+      "model": "Baseline NB03: TF-IDF + LogisticRegression",
+      "feature_set": "TF-IDF (15k)",
+      "family": "LogisticRegression",
+      "val_absa_macro_f1": 0.7562,
+      "val_4cls_macro_f1": 0.6988,
+      "val_pol_det_f1": 0.7811,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "Frozen(mean+max) + SVC (RBF Kernel)",
+      "feature_set": "Frozen PhoBERT (1536d)",
+      "family": "SVC_RBF",
+      "val_absa_macro_f1": 0.7516,
+      "val_4cls_macro_f1": 0.6915,
+      "val_pol_det_f1": 0.7835,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "Frozen(mean+max) + LogisticRegression",
+      "feature_set": "Frozen PhoBERT (1536d)",
+      "family": "LogisticRegression",
+      "val_absa_macro_f1": 0.7374,
+      "val_4cls_macro_f1": 0.6727,
+      "val_pol_det_f1": 0.776,
+      "train_absa_macro_f1": 0.7561
+    },
+    {
+      "model": "Hybrid(SVD+Domain) + LightGBM",
+      "feature_set": "Hybrid (SVD192+Dom30)",
+      "family": "LightGBM",
+      "val_absa_macro_f1": 0.7365,
+      "val_4cls_macro_f1": 0.653,
+      "val_pol_det_f1": 0.7542,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "Hybrid(SVD+Domain) + XGBoost",
+      "feature_set": "Hybrid (SVD192+Dom30)",
+      "family": "XGBoost",
+      "val_absa_macro_f1": 0.7292,
+      "val_4cls_macro_f1": 0.6622,
+      "val_pol_det_f1": 0.748,
+      "train_absa_macro_f1": null
+    }
+  ]
 }

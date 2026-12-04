@@ -126,6 +126,14 @@ def test_pii_emojis_dedup_and_teencode_edge_cases():
     assert check_no_content("đã nhận hàng") is True
     assert check_no_content("Sản phẩm dùng rất ổn định, cho 5 sao nhận xu luôn nhé mọi người") is False
 
+    # v4.3 cleaning upgrades: stuck punctuation, repeated dots, regional slang, and contextual 'bh'
+    v43_raw = "Máy chs game ok,mượt.pin tuột nhanh..... đag sài bị lắc, mh đẹp, bh xài chán nhưng shop bh 12 tháng"
+    v43_clean = clean_text(v43_raw, lowercase=False)
+    assert "chơi game ok, mượt. pin tụt nhanh..." in v43_clean
+    assert "đang xài bị lag, màn hình đẹp" in v43_clean
+    assert "bây giờ xài chán" in v43_clean and "shop bảo hành 12 tháng" in v43_clean
+    assert "....." not in v43_clean
+
     # Pyvi segment_words protects all 5 PII tokens
     all_pii = "Khách [PERSON] đơn [ORDER_ID] gọi [PHONE] mail [EMAIL] tại [URL]"
     seg_pii = segment_words(all_pii)
