@@ -324,3 +324,68 @@ class FrozenEncoder:
             progress_every=progress_every,
         )
 
+
+def save_views_npz(
+    path: str,
+    views_by_split: dict[str, dict[str, np.ndarray]],
+    index_by_split: dict[str, np.ndarray],
+) -> None:
+    """Lưu các view embedding (float16) và mask (bool) kèm {split}_index để căn chỉnh chính xác kể cả khi lọc dòng."""
+    import os
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    payload: dict[str, np.ndarray] = {}
+    for split, views in views_by_split.items():
+        if split not in index_by_split:
+            raise ValueError(f'Thiếu mảng index cho split "{split}".')
+        idx_arr = np.asarray(index_by_split[split], dtype=np.int64)
+        payload[f'{split}_index'] = idx_arr
+        for vname, arr in views.items():
+            a = np.asarray(arr)
+            if a.shape[0] != len(idx_arr):
+                raise ValueError(f'Độ dài {split}_{vname} ({a.shape[0]}) không khớp index ({len(idx_arr)}).')
+            if a.dtype == np.bool_:
+                payload[f'{split}_{vname}'] = a.astype(np.bool_)
+            elif np.issubdtype(a.dtype, np.floating):
+                payload[f'{split}_{vname}'] = a.astype(np.float16)
+            else:
+                payload[f'{split}_{vname}'] = a
+    np.savez(path, **payload)
+
+
+def load_views_npz(
+    path: str,
+    df_by_split: dict[str, object],
+) -> dict[str, dict[str, np.ndarray]]:
+    """Nạp cache .npz và căn đúng thứ tự cột `index` của từng DataFrame; báo ValueError nếu thiếu index nào."""
+    out: dict[str, dict[str, np.ndarray]] = {}
+    with np.load(path) as npz:
+        keys = set(npz.files)
+        for split, df in df_by_split.items():
+            idx_key = f'{split}_index'
+            if idx_key not in keys:
+                raise ValueError(f'File {path} thiếu khóa "{idx_key}".')
+            saved_idx = npz[idx_key].astype(np.int64)
+            pos_map = {int(v): i for i, v in enumerate(saved_idx.tolist())}
+            req_idx = [int(v) for v in df['index'].tolist()]
+            missing = [v for v in req_idx if v not in pos_map]
+            if missing:
+                raise ValueError(
+                    f'File {path} thiếu {len(missing)} index của split "{split}" (vd: {missing[:5]}).'
+                )
+            take = np.array([pos_map[v] for v in req_idx], dtype=np.int64)
+
+            prefix = f'{split}_'
+            split_out: dict[str, np.ndarray] = {}
+            for k in sorted(keys):
+                if not k.startswith(prefix) or k == idx_key:
+                    continue
+                vname = k[len(prefix):]
+                arr = npz[k][take]
+                if arr.dtype == np.float16:
+                    arr = arr.astype(np.float32)
+                split_out[vname] = arr
+            out[split] = split_out
+    return out
+
+

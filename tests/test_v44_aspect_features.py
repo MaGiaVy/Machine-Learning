@@ -112,3 +112,43 @@ def test_frozen_encoder_class_and_empty_list():
     assert empty['aspect'].shape == (0, 5, 768)
     assert empty['aspect_mask'].shape == (0, 5)
 
+
+def test_views_npz_roundtrip_aligns_by_index(tmp_path):
+    import pandas as pd
+    from src.aspect_features import load_views_npz, save_views_npz
+
+    views_by_split = {
+        'train': {
+            'mean': np.arange(12, dtype=np.float32).reshape(3, 4),
+            'aspect_mask': np.array([[True, False], [False, True], [True, True]], dtype=bool),
+        },
+        'dev': {
+            'mean': np.ones((2, 4), dtype=np.float32) * 5.0,
+            'aspect_mask': np.array([[False, False], [True, False]], dtype=bool),
+        },
+    }
+    idx_by_split = {
+        'train': np.array([10, 20, 30], dtype=np.int64),
+        'dev': np.array([100, 200], dtype=np.int64),
+    }
+    npz_path = tmp_path / 'views.npz'
+    save_views_npz(str(npz_path), views_by_split, idx_by_split)
+
+    # Drop row index=20 from train and reorder remaining rows to prove alignment by index
+    df_by_split = {
+        'train': pd.DataFrame({'index': [30, 10]}),
+        'dev': pd.DataFrame({'index': [100, 200]}),
+    }
+    loaded = load_views_npz(str(npz_path), df_by_split)
+    assert loaded['train']['mean'].dtype == np.float32
+    assert loaded['train']['aspect_mask'].dtype == bool
+    assert np.allclose(loaded['train']['mean'][0], [8, 9, 10, 11], atol=1e-2)
+    assert np.allclose(loaded['train']['mean'][1], [0, 1, 2, 3], atol=1e-2)
+    assert loaded['train']['aspect_mask'][0].tolist() == [True, True]
+    assert loaded['train']['aspect_mask'][1].tolist() == [True, False]
+
+    # Missing index raises ValueError
+    with pytest.raises(ValueError, match='999'):
+        load_views_npz(str(npz_path), {'train': pd.DataFrame({'index': [10, 999]})})
+
+
