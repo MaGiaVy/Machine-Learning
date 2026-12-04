@@ -1,0 +1,38 @@
+{
+  "pho_aspect_best_C": 2.0,
+  "pho_aspect_standalone_val_absa": 0.7788,
+  "G0_6view": {
+    "absa_micro_f1": 0.7879,
+    "absa_macro_f1": 0.7847,
+    "mean_4cls_macro_f1": 0.7239,
+    "per_aspect_4cls_f1": [
+      0.6713,
+      0.7437,
+      0.7582,
+      0.7875,
+      0.6587
+    ],
+    "polarity_given_detected_macro_f1": 0.7987,
+    "majority_4cls_macro_f1": 0.1701,
+    "all1_presence_macro_f1": 0.6783
+  },
+  "G2_plus_pho_aspect": {
+    "absa_micro_f1": 0.797,
+    "absa_macro_f1": 0.7921,
+    "mean_4cls_macro_f1": 0.7338,
+    "per_aspect_4cls_f1": [
+      0.6866,
+      0.7361,
+      0.7836,
+      0.7762,
+      0.6865
+    ],
+    "polarity_given_detected_macro_f1": 0.807,
+    "majority_4cls_macro_f1": 0.1701,
+    "all1_presence_macro_f1": 0.6783
+  },
+  "G0_contrast_4cls": 0.6864,
+  "G2_contrast_4cls": 0.7025,
+  "delta_g2": 0.0074,
+  "kept_g2": true
+}

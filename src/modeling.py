@@ -713,8 +713,13 @@ def apply_class_multipliers(probs: np.ndarray, multipliers: np.ndarray | None) -
     return adj / np.maximum(adj.sum(axis=-1, keepdims=True), 1e-12)
 
 
-def load_phobert_ml_bundle(bundle_path: str, extractor: FrozenPhoBertExtractor | None = None, warmup: bool = True) -> dict | None:
-    """Nạp gói mô hình Máy học (Frozen PhoBERT Feature Extractor + Classical ML 5x4 + Calibration) cho NB06 & FastAPI."""
+def load_phobert_ml_bundle(
+    bundle_path: str,
+    extractor: FrozenPhoBertExtractor | None = None,
+    warmup: bool = True,
+    bge_encoder=None,
+) -> dict | None:
+    """Nạp gói mô hình Máy học (Frozen PhoBERT/bge-m3 Feature Extractor + Classical ML 5x4 + Calibration) cho NB06 & FastAPI."""
     import os
     import joblib
 
@@ -743,8 +748,9 @@ def load_phobert_ml_bundle(bundle_path: str, extractor: FrozenPhoBertExtractor |
         'scaler': ABSATemperatureScaler.from_dict({'temps': bundle['temps']}),
         'class_multipliers': bundle.get('class_multipliers'),
     }
-    if bundle.get('architecture') == 'stacking_v43':
-        out['architecture'] = 'stacking_v43'
+    if bundle.get('architecture') in ('stacking_v43', 'stacking_v44'):
+        arch = bundle['architecture']
+        out['architecture'] = arch
         out['l1_lr'] = bundle['l1_lr']
         out['l1_svc'] = bundle['l1_svc']
         out['l1_svc_scaler'] = ABSATemperatureScaler.from_dict({'temps': bundle['l1_svc_temps']})
@@ -761,6 +767,27 @@ def load_phobert_ml_bundle(bundle_path: str, extractor: FrozenPhoBertExtractor |
         out['meta_feature_mode'] = bundle.get('meta_feature_mode', 'prob')
         out['meta_models'] = bundle['meta_models']
         out['blend_weights'] = bundle.get('blend_weights')
+        if arch == 'stacking_v44':
+            out['mode'] = bundle.get('mode', 'fast')
+            out['l1_order'] = list(bundle['l1_order'])
+            out['l1_pho_aspect'] = bundle.get('l1_pho_aspect')
+            out['pho_aspect_cfg'] = bundle.get('pho_aspect_cfg', {'emb_weight': 1.2, 'domain_weight': 0.4})
+            out['l1_bge_sem'] = bundle.get('l1_bge_sem')
+            out['l1_bge_aspect'] = bundle.get('l1_bge_aspect')
+            out['bge_aspect_cfg'] = bundle.get('bge_aspect_cfg', {'emb_weight': 1.2, 'domain_weight': 0.4})
+            out['l1_pho_prompt'] = bundle.get('l1_pho_prompt')
+            out['l1_bge_prompt'] = bundle.get('l1_bge_prompt')
+            out['prompt_max_len'] = int(bundle.get('prompt_max_len', 160))
+            if out['mode'] == 'accurate':
+                if bge_encoder is not None:
+                    out['bge'] = bge_encoder
+                else:
+                    from src.aspect_features import LEXICONS_RAW, FrozenEncoder
+                    out['bge'] = FrozenEncoder(
+                        bundle.get('bge_model_name', 'BAAI/bge-m3'),
+                        max_len=int(bundle.get('bge_max_len', MAX_LEN_ABSA)),
+                        lexicons=LEXICONS_RAW,
+                    )
     elif 'lr_models' in bundle and 'svc_models' in bundle:
         out['architecture'] = 'soft_voting_v42'
         out['lr_models'] = bundle['lr_models']
@@ -779,8 +806,114 @@ def predict_phobert_ml_probs(
     seg_texts: list[str],
     batch_size: int = 32,
     precomputed_emb: np.ndarray | None = None,
+    clean_texts: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Suy diễn xác suất 5x4 đã hiệu chuẩn bằng Frozen PhoBERT Feature Extractor + Classical ML."""
+    """Suy diễn xác suất 5x4 đã hiệu chuẩn bằng Frozen PhoBERT/bge-m3 Feature Extractor + Classical ML."""
+    arch = bundle.get('architecture', 'single')
+    if arch == 'stacking_v44':
+        from scipy.sparse import csr_matrix, hstack
+        from src.aspect_features import LEXICONS_SEG, aspect_clause_texts, build_aspect_view
+
+        if bundle.get('mode') == 'accurate' and clean_texts is None:
+            raise ValueError('Chế độ accurate yêu cầu truyền clean_texts.')
+
+        pho_res = bundle['extractor'].extract_aspect(seg_texts, batch_size=batch_size)
+        emb = np.hstack([pho_res['mean'], pho_res['max']])
+        X_dom = extract_domain_features(seg_texts) if bundle.get('use_domain') else np.zeros((len(seg_texts), 0), dtype=np.float32)
+        X_tf = bundle['tfidf'].transform(seg_texts)
+        X_ch = bundle['char_tfidf'].transform(seg_texts) if bundle.get('char_tfidf') is not None else None
+        X = build_hybrid_features(
+            emb, X_tf,
+            emb_weight=bundle['emb_weight'],
+            X_char_tfidf=X_ch,
+            char_weight=bundle.get('char_weight', 1.0),
+            X_domain=X_dom if bundle.get('use_domain') else None,
+            domain_weight=bundle.get('domain_weight', 0.5),
+        )
+
+        l1_order = bundle['l1_order']
+        need_clauses = ('pho_aspect' in l1_order) or ('bge_aspect' in l1_order)
+        X_cl_list = None
+        if need_clauses:
+            clause_rows = [aspect_clause_texts(t, LEXICONS_SEG) for t in seg_texts]
+            X_cl_list = [bundle['tfidf'].transform([row[j] for row in clause_rows]) for j in range(5)]
+
+        bge_res = None
+        if bundle.get('mode') == 'accurate' and bundle.get('bge') is not None and (
+            'bge_sem' in l1_order or 'bge_aspect' in l1_order
+        ):
+            clean_low = ['' if t is None else str(t).lower() for t in clean_texts]
+            bge_res = bundle['bge'].extract_aspect(clean_low, batch_size=batch_size)
+
+        def _fmt_meta(p_arr: np.ndarray) -> np.ndarray:
+            if bundle.get('meta_feature_mode') == 'logit':
+                return np.log(np.clip(p_arr, 1e-4, 1.0 - 1e-4)).reshape(len(seg_texts), -1)
+            return p_arr.reshape(len(seg_texts), -1)
+
+        l1_blocks = []
+        for view_name in l1_order:
+            if view_name == 'lr':
+                p = np.stack([m.predict_proba(X) for m in bundle['l1_lr']], axis=1)
+            elif view_name == 'svc':
+                p = bundle['l1_svc_scaler'].predict_probs(predict_ml_absa_logits(bundle['l1_svc'], X))
+            elif view_name == 'h2':
+                p = predict_two_stage_probs(bundle['l1_h2_det'], bundle['l1_h2_pol'], X)
+            elif view_name == 'gbdt':
+                X_gb = np.hstack([
+                    bundle['svd_gbdt']['emb'].transform(emb).astype(np.float32),
+                    bundle['svd_gbdt']['tf'].transform(X_tf).astype(np.float32),
+                    X_dom,
+                ])
+                p = np.stack([m.predict_proba(X_gb) for m in bundle['l1_gbdt']], axis=1)
+            elif view_name == 'sem':
+                p = np.stack([m.predict_proba(emb) for m in bundle['l1_sem']], axis=1)
+            elif view_name == 'lex':
+                lex_parts = [X_tf]
+                if X_ch is not None:
+                    lex_parts.append(X_ch * float(bundle.get('char_weight', 0.8)))
+                if bundle.get('use_domain'):
+                    lex_parts.append(csr_matrix(X_dom * float(bundle.get('domain_weight', 0.4))))
+                X_lex = hstack(lex_parts, format='csr')
+                p = bundle['l1_lex_scaler'].predict_probs(predict_ml_absa_logits(bundle['l1_lex'], X_lex))
+            elif view_name == 'pho_aspect':
+                cfg = bundle.get('pho_aspect_cfg', {'emb_weight': 1.2, 'domain_weight': 0.4})
+                p = np.stack([
+                    bundle['l1_pho_aspect'][j].predict_proba(
+                        build_aspect_view(
+                            j, pho_res['aspect'], pho_res['aspect_mask'], pho_res['mean'],
+                            X_cl_list[j], X_dom,
+                            emb_weight=cfg['emb_weight'], domain_weight=cfg['domain_weight'],
+                        )
+                    )
+                    for j in range(5)
+                ], axis=1)
+            elif view_name == 'bge_sem':
+                E_bge = np.hstack([bge_res['cls'], bge_res['mean']])
+                p = np.stack([m.predict_proba(E_bge) for m in bundle['l1_bge_sem']], axis=1)
+            elif view_name == 'bge_aspect':
+                cfg = bundle.get('bge_aspect_cfg', {'emb_weight': 1.2, 'domain_weight': 0.4})
+                p = np.stack([
+                    bundle['l1_bge_aspect'][j].predict_proba(
+                        build_aspect_view(
+                            j, bge_res['aspect'], bge_res['aspect_mask'], bge_res['mean'],
+                            X_cl_list[j], X_dom,
+                            emb_weight=cfg['emb_weight'], domain_weight=cfg['domain_weight'],
+                        )
+                    )
+                    for j in range(5)
+                ], axis=1)
+            else:
+                raise ValueError(f'Không nhận diện được Level-1 view "{view_name}" trong stacking_v44.')
+            l1_blocks.append(_fmt_meta(p))
+
+        if bundle.get('use_domain'):
+            l1_blocks.append(X_dom)
+        Z_meta = np.hstack(l1_blocks)
+        meta_logits = predict_ml_absa_logits(bundle['meta_models'], Z_meta)
+        probs = bundle['scaler'].predict_probs(meta_logits)
+        probs_adj = apply_class_multipliers(probs, bundle.get('class_multipliers'))
+        return probs_adj, probs_adj.argmax(axis=-1).astype(int)
+
     emb = (
         precomputed_emb
         if precomputed_emb is not None
@@ -801,7 +934,6 @@ def predict_phobert_ml_probs(
     else:
         X = emb
 
-    arch = bundle.get('architecture', 'single')
     if arch == 'stacking_v43':
         def _fmt_meta(p_arr: np.ndarray) -> np.ndarray:
             if bundle.get('meta_feature_mode') == 'logit':

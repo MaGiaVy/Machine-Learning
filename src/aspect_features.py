@@ -389,3 +389,27 @@ def load_views_npz(
     return out
 
 
+def build_aspect_view(
+    j: int,
+    aspect_emb: np.ndarray,
+    aspect_mask: np.ndarray,
+    X_global: np.ndarray,
+    X_clause_tfidf_j,
+    X_domain: np.ndarray,
+    emb_weight: float = 1.2,
+    domain_weight: float = 0.4,
+):
+    """Ghép [aspect_emb[:, j]*w, aspect_mask[:, j:j+1], X_global, X_clause_tfidf_j, X_domain*dw] thành csr_matrix."""
+    from scipy.sparse import csr_matrix, hstack
+
+    asp_j = np.asarray(aspect_emb[:, j, :], dtype=np.float32) * float(emb_weight)
+    msk_j = np.asarray(aspect_mask[:, j : j + 1], dtype=np.float32)
+    glob = np.asarray(X_global, dtype=np.float32)
+    dom = np.asarray(X_domain, dtype=np.float32) * float(domain_weight)
+    return hstack(
+        [csr_matrix(asp_j), csr_matrix(msk_j), csr_matrix(glob), X_clause_tfidf_j, csr_matrix(dom)],
+        format='csr',
+    )
+
+
+
