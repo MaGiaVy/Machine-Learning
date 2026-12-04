@@ -81,3 +81,9 @@ webapp/frontend/dist/
 # Cached frozen PhoBERT feature arrays (~50 MB, reproducible)
 data/processed/phobert_frozen_embeddings.npz
 data/processed/v43_oof_cache.npz
+data/processed/phobert_aspect_views.npz
+data/processed/bge_m3_frozen_views.npz
+data/processed/pho_prompt_views.npz
+data/processed/bge_prompt_views.npz
+data/processed/v44_oof_cache_*.npz
+data/processed/v44_aspect_oof_cache.npz
