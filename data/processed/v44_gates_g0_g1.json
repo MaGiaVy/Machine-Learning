@@ -1,0 +1,49 @@
+{
+  "review_summary": {
+    "n_reviewed": 300,
+    "n_giu": 133,
+    "n_sua": 167,
+    "n_bo": 0,
+    "n_label_changes": 213,
+    "changes_per_aspect": {
+      "PERF_FEAT": 42,
+      "SCREEN_CAM": 21,
+      "BATTERY": 65,
+      "PRICE_SER": 40,
+      "DESIGN_GEN": 45
+    }
+  },
+  "G0_orig": {
+    "absa_micro_f1": 0.7879,
+    "absa_macro_f1": 0.7847,
+    "mean_4cls_macro_f1": 0.7239,
+    "per_aspect_4cls_f1": [
+      0.6713,
+      0.7437,
+      0.7582,
+      0.7875,
+      0.6587
+    ],
+    "polarity_given_detected_macro_f1": 0.7987,
+    "majority_4cls_macro_f1": 0.1701,
+    "all1_presence_macro_f1": 0.6783
+  },
+  "G1_reviewed": {
+    "absa_micro_f1": 0.7851,
+    "absa_macro_f1": 0.7807,
+    "mean_4cls_macro_f1": 0.7179,
+    "per_aspect_4cls_f1": [
+      0.6664,
+      0.7366,
+      0.7622,
+      0.7703,
+      0.6541
+    ],
+    "polarity_given_detected_macro_f1": 0.7952,
+    "majority_4cls_macro_f1": 0.1701,
+    "all1_presence_macro_f1": 0.6783
+  },
+  "delta_g1": -0.004,
+  "kept_g1": false,
+  "label_tag": "orig"
+}
