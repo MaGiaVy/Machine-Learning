@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { HealthResponse } from './types';
+import type { HealthResponse, InferenceMode } from './types';
 import SinglePredictView from './SinglePredictView';
 import ExcelBatchView from './ExcelBatchView';
 import InsightsView from './InsightsView';
@@ -26,6 +26,7 @@ export default function App() {
     insights: false,
   });
   const [glassIdx, setGlassIdx] = useState(0);
+  const [mode, setMode] = useState<InferenceMode>('fast');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthOffline, setHealthOffline] = useState(false);
 
@@ -57,7 +58,7 @@ export default function App() {
     '--glass-blur': glassMode.blur,
   } as CSSProperties;
 
-  const threshold = health?.review_conf_threshold ?? 0.4579;
+  const threshold = health?.review_conf_threshold ?? 0.4404;
   const statusLabel = health
     ? `${health.active_model} ONLINE`
     : healthOffline
@@ -82,7 +83,7 @@ export default function App() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs uppercase tracking-widest px-2.5 py-0.5 rounded-full jewel-cyan font-semibold">
-                VOC-INSIGHT // v4.1 LAB
+                VOC-INSIGHT // v4.4 LAB
               </span>
 
               <span
@@ -146,13 +147,13 @@ export default function App() {
 
       {/* SCREEN 01 */}
       <div className={activeTab === 'single' ? '' : 'hidden'}>
-        <SinglePredictView health={health} />
+        <SinglePredictView health={health} mode={mode} onModeChange={setMode} />
       </div>
 
       {/* SCREEN 02 (lazy-mounted on first visit, stays alive across tab switches) */}
       {mountedTabs.excel && (
         <div className={activeTab === 'excel' ? '' : 'hidden'}>
-          <ExcelBatchView />
+          <ExcelBatchView health={health} mode={mode} onModeChange={setMode} />
         </div>
       )}
 

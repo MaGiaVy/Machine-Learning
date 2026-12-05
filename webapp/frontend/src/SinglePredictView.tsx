@@ -4,6 +4,7 @@ import {
   parseApiError,
   type FeedbackRequest,
   type HealthResponse,
+  type InferenceMode,
   type PredictRequest,
   type PredictResponse,
 } from './types';
@@ -88,7 +89,15 @@ function buildAuditMessage(res: PredictResponse): string {
   return `Đánh giá đồng nhất (${res.overall_sentiment}): Toàn bộ 5 đầu dự đoán đều đạt độ tin cậy cao hơn ngưỡng τ = ${res.review_conf_threshold.toFixed(4)}.`;
 }
 
-export default function SinglePredictView({ health }: { health: HealthResponse | null }) {
+export default function SinglePredictView({
+  health,
+  mode,
+  onModeChange,
+}: {
+  health: HealthResponse | null;
+  mode: InferenceMode;
+  onModeChange: (m: InferenceMode) => void;
+}) {
   const [text, setText] = useState<string>(PRESETS[0].text);
   const [starRating, setStarRating] = useState<number | null>(PRESETS[0].stars);
   const [activePreset, setActivePreset] = useState<number | null>(0);
@@ -106,7 +115,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
   const abortRef = useRef<AbortController | null>(null);
 
   const runPredict = useCallback(
-    async (inputText: string, stars: number | null, useFallback: boolean) => {
+    async (inputText: string, stars: number | null, useFallback: boolean, activeMode: InferenceMode) => {
       const trimmed = inputText.trim();
       if (!trimmed) {
         setError('Vui lòng nhập nội dung đánh giá trước khi phân tích.');
@@ -126,6 +135,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
           text: trimmed,
           star_rating: stars,
           force_fallback: useFallback,
+          mode: activeMode,
         };
         const res = await fetch('/api/predict', {
           method: 'POST',
@@ -152,7 +162,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
   );
 
   useEffect(() => {
-    runPredict(PRESETS[0].text, PRESETS[0].stars, false);
+    runPredict(PRESETS[0].text, PRESETS[0].stars, false, 'fast');
     return () => abortRef.current?.abort();
   }, [runPredict]);
 
@@ -161,15 +171,25 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
     setActivePreset(idx);
     setText(p.text);
     setStarRating(p.stars);
-    runPredict(p.text, p.stars, forceFallback);
+    runPredict(p.text, p.stars, forceFallback, mode);
   };
 
   const handleFallbackToggle = (checked: boolean) => {
     setForceFallback(checked);
     if (text.trim()) {
-      runPredict(text, starRating, checked);
+      runPredict(text, starRating, checked, mode);
     }
   };
+
+  const handleModeSelect = (nextMode: InferenceMode) => {
+    onModeChange(nextMode);
+    if (text.trim() && !forceFallback) {
+      runPredict(text, starRating, false, nextMode);
+    }
+  };
+
+  const accurateAvailable = health?.modes?.accurate?.available ?? false;
+  const accurateLoaded = health?.modes?.accurate?.loaded ?? false;
 
   const handleFeedback = async (
     aspectCode: string,
@@ -207,7 +227,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
 
   const posCount = result ? result.aspects.filter((a) => a.label_id === 3).length : 0;
   const neuCount = result ? result.aspects.filter((a) => a.label_id === 2).length : 0;
-  const threshold = result?.review_conf_threshold ?? health?.review_conf_threshold ?? 0.4579;
+  const threshold = result?.review_conf_threshold ?? health?.review_conf_threshold ?? 0.4404;
   const silent = result
     ? silentMeta(result.silent_complaint_level, result.star_rating, result.neg_count)
     : null;
@@ -224,7 +244,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
           </div>
           <button
             type="button"
-            onClick={() => runPredict(text, starRating, forceFallback)}
+            onClick={() => runPredict(text, starRating, forceFallback, mode)}
             className="relative z-10 jewel-neg px-3 py-1 rounded-lg font-mono text-xs font-semibold cursor-pointer"
           >
             Thử lại
@@ -281,7 +301,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
-                    runPredict(text, starRating, forceFallback);
+                    runPredict(text, starRating, forceFallback, mode);
                   }
                 }}
                 className="w-full rounded-xl glass-well p-3 text-sm leading-relaxed text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400/60 resize-none"
@@ -322,6 +342,51 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
               </div>
             </div>
 
+            {/* INFERENCE MODE TOGGLE (FAST vs ACCURATE) */}
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-200/85">Chế độ mô hình v4.4:</span>
+                <div className="inline-flex gap-1.5" role="group" aria-label="Chọn chế độ suy diễn">
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'fast'}
+                    disabled={loading}
+                    onClick={() => handleModeSelect('fast')}
+                    className={`${
+                      mode === 'fast'
+                        ? 'jewel-cyan font-bold'
+                        : 'glass-well text-slate-200/80 hover:text-white'
+                    } px-2.5 py-1 rounded-lg font-mono text-xs cursor-pointer transition disabled:opacity-60`}
+                  >
+                    ⚡ Nhanh
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === 'accurate'}
+                    disabled={loading || !accurateAvailable}
+                    onClick={() => handleModeSelect('accurate')}
+                    title={
+                      accurateAvailable
+                        ? 'Ghép thêm BAAI/bge-m3 đóng băng (F1 cao nhất, chạy chậm hơn trên CPU)'
+                        : 'Chưa có bundle Chính xác trên máy chủ'
+                    }
+                    className={`${
+                      mode === 'accurate'
+                        ? 'jewel-cyan font-bold'
+                        : 'glass-well text-slate-200/80 hover:text-white'
+                    } px-2.5 py-1 rounded-lg font-mono text-xs cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed`}
+                  >
+                    🎯 Chính xác
+                  </button>
+                </div>
+              </div>
+              {mode === 'accurate' && !accurateLoaded && (
+                <div className="font-mono text-[11px] text-amber-200/90 glass-well rounded-lg px-2.5 py-1.5">
+                  Lần đầu dùng chế độ Chính xác sẽ mất thêm thời gian nạp model…
+                </div>
+              )}
+            </div>
+
             {/* BASELINE COMPARISON TOGGLE */}
             <label className="flex items-center gap-2 text-xs font-mono text-slate-200/85 cursor-pointer select-none pt-0.5">
               <input
@@ -353,7 +418,7 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
             <button
               type="button"
               disabled={loading}
-              onClick={() => runPredict(text, starRating, forceFallback)}
+              onClick={() => runPredict(text, starRating, forceFallback, mode)}
               className="glossy-cta w-full py-2.5 px-4 rounded-xl font-mono text-xs font-bold tracking-wider uppercase transition cursor-pointer flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -421,7 +486,9 @@ export default function SinglePredictView({ health }: { health: HealthResponse |
             </div>
 
             <div className="liquid-glass rounded-2xl p-3.5 space-y-1">
-              <div className="relative z-10 font-mono text-xs text-slate-300/85">T-SCALING</div>
+              <div className="relative z-10 font-mono text-xs text-slate-300/85">
+                {result?.mode === 'accurate' ? '🎯 CHÍNH XÁC' : '⚡ NHANH / T-SCALE'}
+              </div>
               <div className="relative z-10 text-base font-bold font-mono text-sky-200 tabular-nums">
                 {result ? `${result.latency_ms.toFixed(1)} ms` : '—'}
               </div>

@@ -4,6 +4,8 @@ import {
   type ExcelAnalyzeResponse,
   type ExcelSample,
   type ExcelSamplesResponse,
+  type HealthResponse,
+  type InferenceMode,
 } from './types';
 
 type RowFilter = 'all' | 'silent' | 'review';
@@ -27,7 +29,18 @@ function aspectTagClass(val: string): string {
   return 'text-slate-300 bg-slate-500/20 border-white/10';
 }
 
-export default function ExcelBatchView() {
+export default function ExcelBatchView({
+  health,
+  mode,
+  onModeChange,
+}: {
+  health: HealthResponse | null;
+  mode: InferenceMode;
+  onModeChange: (m: InferenceMode) => void;
+}) {
+  const accurateAvailable = health?.modes?.accurate?.available ?? false;
+  const accurateMaxRows = health?.modes?.accurate?.max_excel_rows ?? 300;
+  const accurateMs = health?.modes?.accurate?.ms_per_row;
   const [samples, setSamples] = useState<ExcelSample[]>([]);
   const [samplesError, setSamplesError] = useState<string | null>(null);
   const [activeSample, setActiveSample] = useState<string | null>(null);
@@ -67,6 +80,7 @@ export default function ExcelBatchView() {
         fd.append('sample_name', opts.sampleName);
       }
       fd.append('force_fallback', forceFallback ? 'true' : 'false');
+      fd.append('mode', mode);
 
       const res = await fetch('/api/excel/analyze', {
         method: 'POST',
@@ -175,6 +189,52 @@ export default function ExcelBatchView() {
             <p className="font-mono text-xs text-slate-300/75">
               Bảo vệ: Chống Zip-Bomb ≤100MB · Ẩn SĐT/Địa chỉ PII · Chống Formula Injection
             </p>
+          </div>
+
+          {/* INFERENCE MODE TOGGLE */}
+          <div className="relative z-10 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-200/85">Chế độ phân tích:</span>
+              <div className="inline-flex gap-1.5" role="group" aria-label="Chọn chế độ phân tích Excel">
+                <button
+                  type="button"
+                  aria-pressed={mode === 'fast'}
+                  disabled={loading}
+                  onClick={() => onModeChange('fast')}
+                  className={`${
+                    mode === 'fast'
+                      ? 'jewel-cyan font-bold'
+                      : 'glass-well text-slate-200/80 hover:text-white'
+                  } px-2.5 py-1 rounded-lg font-mono text-xs cursor-pointer transition disabled:opacity-60`}
+                >
+                  ⚡ Nhanh
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'accurate'}
+                  disabled={loading || !accurateAvailable}
+                  onClick={() => onModeChange('accurate')}
+                  title={
+                    accurateAvailable
+                      ? `Chế độ Chính xác (tối đa ${accurateMaxRows} dòng)`
+                      : 'Chưa có bundle Chính xác trên máy chủ'
+                  }
+                  className={`${
+                    mode === 'accurate'
+                      ? 'jewel-cyan font-bold'
+                      : 'glass-well text-slate-200/80 hover:text-white'
+                  } px-2.5 py-1 rounded-lg font-mono text-xs cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed`}
+                >
+                  🎯 Chính xác
+                </button>
+              </div>
+            </div>
+            {mode === 'accurate' && (
+              <div className="font-mono text-[11px] text-amber-200/90 glass-well rounded-lg px-2.5 py-1.5">
+                ⚠ Tối đa {accurateMaxRows} dòng · ước tính ≈{' '}
+                {accurateMs ? `${accurateMs} ms/dòng` : '0.5–1.5s/dòng trên CPU'}
+              </div>
+            )}
           </div>
 
           <label className="relative z-10 flex items-center gap-2 text-xs font-mono text-slate-200/85 cursor-pointer select-none">

@@ -1,3 +1,18 @@
+export type InferenceMode = 'fast' | 'accurate';
+
+export interface ModeFastStatus {
+  available: boolean;
+  model: string;
+  ms_per_row: number | null;
+}
+
+export interface ModeAccurateStatus {
+  available: boolean;
+  loaded: boolean;
+  max_excel_rows: number;
+  ms_per_row: number | null;
+}
+
 export interface HealthResponse {
   status: string;
   active_model: string;
@@ -5,6 +20,10 @@ export interface HealthResponse {
   baseline_family: string;
   review_conf_threshold: number;
   temps: number[];
+  modes?: {
+    fast: ModeFastStatus;
+    accurate: ModeAccurateStatus;
+  };
 }
 
 export interface AspectPrediction {
@@ -29,9 +48,11 @@ export interface PredictRequest {
   text: string;
   star_rating: number | null;
   force_fallback?: boolean;
+  mode?: InferenceMode;
 }
 
 export interface PredictResponse {
+  mode?: InferenceMode;
   model_used: string;
   latency_ms: number;
   star_rating: number | null;
@@ -92,6 +113,7 @@ export interface ExcelPreviewRow {
 }
 
 export interface ExcelAnalyzeResponse {
+  mode?: InferenceMode;
   file_id: string;
   filename: string;
   download_url: string;
