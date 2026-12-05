@@ -538,10 +538,8 @@ class FrozenPhoBertExtractor:
         )
 
 
-_CONTRAST_CUES = (
-    'nhưng', 'tuy_nhiên', 'tuy nhiên', 'chỉ_tiếc', 'chỉ tiếc', 'mỗi_tội', 'mỗi tội',
-    'có_điều', 'có điều', 'nhược_điểm', 'khuyết_điểm', 'tiếc_là', 'trừ_việc', 'nhưng_mà',
-)
+from src.aspect_features import CONTRAST_CUES as _CONTRAST_CUES, LEXICONS_SEG as _ASPECT_LEXICONS
+
 _NEGATION_CUES = ('không', 'chưa', 'chẳng', 'chả', 'kém', 'hơi', 'ít', 'thiếu', 'mất', 'lỗi')
 _POS_WORDS = (
     'tốt', 'đẹp', 'mượt', 'nhanh', 'ổn', 'ok', 'trâu', 'khỏe', 'khoẻ', 'rẻ', 'hợp_lý',
@@ -557,26 +555,6 @@ _NEG_WORDS = (
 _NEU_WORDS = (
     'tạm', 'tạm_ổn', 'bình_thường', 'tương_đối', 'chấp_nhận', 'trung_bình', 'khá',
     'cũng_được', 'đủ_dùng', 'tạm_được', 'cơ_bản', 'tùy', 'chưa_rõ',
-)
-_ASPECT_LEXICONS = (
-    # 0 PERF_FEAT
-    ('hiệu_năng', 'cấu_hình', 'game', 'chơi', 'mượt', 'lag', 'giật', 'đơ', 'nóng', 'ram', 'rom',
-     'bộ_nhớ', 'chip', 'cpu', 'wifi', '4g', 'sóng', 'loa', 'vân_tay', 'cảm_ứng', 'ứng_dụng', 'app',
-     'tắt_nguồn', 'sập', 'treo', 'cập_nhật', 'chậm', 'nhanh', 'loạn', 'cuộc_gọi', 'nghe_gọi', 'mic'),
-    # 1 SCREEN_CAM
-    ('màn_hình', 'màn', 'camera', 'chụp', 'ảnh', 'hình', 'selfie', 'quay', 'video', 'nét',
-     'mờ', 'sọc', 'ám', 'màu', 'sáng', 'tối', 'nhòe', 'nhợt_nhạt', 'góc_rộng', 'zoom', 'hiển_thị'),
-    # 2 BATTERY
-    ('pin', 'sạc', 'trâu', 'tụt', 'hao', 'chai', 'phồng', 'sạc_nhanh', 'cáp', 'củ_sạc',
-     'thời_lượng', 'hết_pin', 'nóng_máy', 'sạc_đầy', 'nhanh_hết'),
-    # 3 PRICE_SER
-    ('giá', 'tiền', 'rẻ', 'đắt', 'mắc', 'tầm_giá', 'nhân_viên', 'tư_vấn', 'bảo_hành', 'đổi_trả',
-     'giao_hàng', 'ship', 'shop', 'cửa_hàng', 'thế_giới', 'phụ_kiện', 'tai_nghe', 'ốp', 'quà',
-     'khuyến_mãi', 'giảm_giá', 'nhiệt_tình', 'phục_vụ', 'hỗ_trợ', 'dịch_vụ', 'phí'),
-    # 4 DESIGN_GEN
-    ('thiết_kế', 'đẹp', 'xấu', 'màu', 'mỏng', 'nhẹ', 'nặng', 'cầm', 'lưng', 'viền', 'nhựa', 'kính',
-     'ngoại_hình', 'kiểu_dáng', 'tổng_thể', 'nói_chung', 'sản_phẩm', 'máy', 'tốt', 'ổn', 'ok',
-     'tuyệt_vời', 'hài_lòng', 'thất_vọng', 'đáng_mua', 'chất_lượng'),
 )
 
 
@@ -775,9 +753,6 @@ def load_phobert_ml_bundle(
             out['l1_bge_sem'] = bundle.get('l1_bge_sem')
             out['l1_bge_aspect'] = bundle.get('l1_bge_aspect')
             out['bge_aspect_cfg'] = bundle.get('bge_aspect_cfg', {'emb_weight': 1.2, 'domain_weight': 0.4})
-            out['l1_pho_prompt'] = bundle.get('l1_pho_prompt')
-            out['l1_bge_prompt'] = bundle.get('l1_bge_prompt')
-            out['prompt_max_len'] = int(bundle.get('prompt_max_len', 160))
             if out['mode'] == 'accurate':
                 if bge_encoder is not None:
                     out['bge'] = bge_encoder
