@@ -1,0 +1,154 @@
+{
+  "bge_sem_best_C": 2.0,
+  "bge_sem_standalone_val_absa": 0.7343,
+  "bge_aspect_best_C": 2.0,
+  "bge_aspect_standalone_val_absa": 0.7933,
+  "G2": {
+    "order": [
+      "lr",
+      "svc",
+      "h2",
+      "gbdt",
+      "sem",
+      "lex",
+      "pho_aspect"
+    ],
+    "metrics": {
+      "absa_micro_f1": 0.797,
+      "absa_macro_f1": 0.7921,
+      "mean_4cls_macro_f1": 0.7338,
+      "per_aspect_4cls_f1": [
+        0.6865,
+        0.7361,
+        0.7836,
+        0.7762,
+        0.6865
+      ],
+      "polarity_given_detected_macro_f1": 0.8071,
+      "majority_4cls_macro_f1": 0.1701,
+      "all1_presence_macro_f1": 0.6783
+    },
+    "contrast_4cls": 0.7023,
+    "exact_match": 0.4482
+  },
+  "G3a_bge_sem": {
+    "order": [
+      "lr",
+      "svc",
+      "h2",
+      "gbdt",
+      "sem",
+      "lex",
+      "pho_aspect",
+      "bge_sem"
+    ],
+    "metrics": {
+      "absa_micro_f1": 0.7928,
+      "absa_macro_f1": 0.7888,
+      "mean_4cls_macro_f1": 0.725,
+      "per_aspect_4cls_f1": [
+        0.6672,
+        0.7191,
+        0.7969,
+        0.7861,
+        0.6555
+      ],
+      "polarity_given_detected_macro_f1": 0.7936,
+      "majority_4cls_macro_f1": 0.1701,
+      "all1_presence_macro_f1": 0.6783
+    },
+    "contrast_4cls": 0.6947,
+    "exact_match": 0.4446,
+    "delta": -0.0033,
+    "kept": false
+  },
+  "G3b_bge_aspect": {
+    "order": [
+      "lr",
+      "svc",
+      "h2",
+      "gbdt",
+      "sem",
+      "lex",
+      "pho_aspect",
+      "bge_aspect"
+    ],
+    "metrics": {
+      "absa_micro_f1": 0.8004,
+      "absa_macro_f1": 0.796,
+      "mean_4cls_macro_f1": 0.7345,
+      "per_aspect_4cls_f1": [
+        0.6802,
+        0.743,
+        0.7918,
+        0.7825,
+        0.6751
+      ],
+      "polarity_given_detected_macro_f1": 0.7997,
+      "majority_4cls_macro_f1": 0.1701,
+      "all1_presence_macro_f1": 0.6783
+    },
+    "contrast_4cls": 0.7135,
+    "exact_match": 0.4625,
+    "delta": 0.0039,
+    "kept": true
+  },
+  "G3_both": {
+    "order": [
+      "lr",
+      "svc",
+      "h2",
+      "gbdt",
+      "sem",
+      "lex",
+      "pho_aspect",
+      "bge_sem",
+      "bge_aspect"
+    ],
+    "metrics": {
+      "absa_micro_f1": 0.7903,
+      "absa_macro_f1": 0.7848,
+      "mean_4cls_macro_f1": 0.7267,
+      "per_aspect_4cls_f1": [
+        0.6948,
+        0.7214,
+        0.7805,
+        0.7814,
+        0.6552
+      ],
+      "polarity_given_detected_macro_f1": 0.7891,
+      "majority_4cls_macro_f1": 0.1701,
+      "all1_presence_macro_f1": 0.6783
+    },
+    "contrast_4cls": 0.7053,
+    "exact_match": 0.4446,
+    "delta_vs_G2": -0.0073
+  },
+  "final_accurate_order": [
+    "lr",
+    "svc",
+    "h2",
+    "gbdt",
+    "sem",
+    "lex",
+    "pho_aspect",
+    "bge_aspect"
+  ],
+  "final_accurate_metrics": {
+    "absa_micro_f1": 0.8004,
+    "absa_macro_f1": 0.796,
+    "mean_4cls_macro_f1": 0.7345,
+    "per_aspect_4cls_f1": [
+      0.6802,
+      0.743,
+      0.7918,
+      0.7825,
+      0.6751
+    ],
+    "polarity_given_detected_macro_f1": 0.7997,
+    "majority_4cls_macro_f1": 0.1701,
+    "all1_presence_macro_f1": 0.6783
+  },
+  "best_val_accurate": 0.796,
+  "need_task8": false
+}
