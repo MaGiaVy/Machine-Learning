@@ -39,8 +39,14 @@ def test_needs_review_rate_matches_budget_and_metadata():
     rate = float(te['needs_review'].astype(bool).mean())
     assert abs(rate - info['test_flag_rate']) < 1e-3
     assert abs(rate - info['review_budget']) < 0.04  # 2-sigma finite-sample bound on n=300 df_calib
-    cal = json.loads((ROOT / 'models' / 'phobert_absa_v4' / 'calibration.json').read_text(encoding='utf-8'))
-    assert cal['review_conf_threshold'] == info['review_conf_threshold']
+    cal_acc_path = ROOT / 'models' / 'phobert_absa_v4' / 'calibration_accurate.json'
+    cal_fast = json.loads((ROOT / 'models' / 'phobert_absa_v4' / 'calibration.json').read_text(encoding='utf-8'))
+    if cal_acc_path.exists() and 'modes' in meta:
+        cal_acc = json.loads(cal_acc_path.read_text(encoding='utf-8'))
+        assert cal_acc['review_conf_threshold'] == info['review_conf_threshold']
+        assert cal_fast['review_conf_threshold'] == meta['modes']['fast']['calibration']['review_conf_threshold']
+    else:
+        assert cal_fast['review_conf_threshold'] == info['review_conf_threshold']
 
 
 def test_review_exact_match_and_consistency():

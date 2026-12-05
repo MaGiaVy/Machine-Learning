@@ -1,6 +1,6 @@
-# Cẩm Nang Hiểu Sâu Nghiên Cứu, Demo 5 Phút & Phản Biện — VoC-Insight v4.3 (Frozen PhoBERT + 6-View Cross-Aspect ML Stacking)
+# Cẩm Nang Hiểu Sâu Nghiên Cứu, Demo 5 Phút & Phản Biện — VoC-Insight v4.4 (Clause-Aware Aspect Pooling + 8-View Classical ML Stacking)
 
-> Tài liệu này được soạn bám sát **100% mã nguồn, chỉ số cell notebook và số liệu thực nghiệm thật** trong dự án `d:\E-commerce` (`models/model_metadata.json`, `src/`, `notebooks/00..06`, `webapp/`). Đọc hết một lượt là bạn nắm trọn toàn bộ nghiên cứu của nhóm theo **đúng chuẩn môn Máy học (0 fine-tune Deep Learning)** và tự tin trả lời mọi câu hỏi xoáy khi bảo vệ.
+> Tài liệu này được soạn bám sát **100% mã nguồn, chỉ số cell notebook và số liệu thực nghiệm thật** trong dự án `d:\E-commerce` (`models/model_metadata.json`, `src/`, `notebooks/00..08`, `webapp/`). Đọc hết một lượt là bạn nắm trọn toàn bộ nghiên cứu của nhóm theo **đúng chuẩn môn Máy học (100% Frozen encoders, 0 fine-tune, 0 API ngoài)** và tự tin trả lời mọi câu hỏi xoáy khi bảo vệ.
 
 ---
 
@@ -28,41 +28,47 @@ Làm sạch 7 bước (NFC → Emoji → Ẩn danh PII → Rút gọn kéo dài 
    │
    ├──► [NB03] Baseline TF-IDF + LogisticRegression(C=2.0) ──► Test ABSA Macro-F1 = 0.7461 (Mean 4-cls = 0.6947)
    │
-   ├──► [NB04 + src/modeling.py] Frozen PhoBERT Feature Extractor + 6-View Cross-Aspect ML Stacking (True ABSA 5×4)
-   │      • Đóng băng 100% vinai/phobert-base-v2 (requires_grad=False, 0 fine-tune) → trích 1,536d (mean_last1 + max_last1)
-   │      • Ghép Word TF-IDF (20k) + Char-WB TF-IDF (30k) + 30 Domain Features → Rich Hybrid 51,566d; đấu loại 6 họ ML trên df_val
-   │      • 5-fold OOF Stacking bên trong df_train (6 góc nhìn Level-1 → Level-2 Cross-Aspect Logit Meta C=0.1, power=0.25)
-   │      • Hiệu chuẩn 1 tầng thuần trên df_calib (300 câu) ──► Ngưỡng τ_conf = 0.4579 (ECE = 0.0106–0.0404)
-   │      • Thắng cuộc: 6-View Cross-Aspect ML Stacking ──► Test ABSA Macro-F1 = 0.7748 (+0.0287 vs Baseline, CI 95% [+0.0201, +0.0368])
+   ├──► [NB08 + src/error_analysis.py + src/label_review.py] Chẩn đoán lỗi v4.3 (451 lỗi: 60.1% detection, đối lập 0.6864)
+   │      • Cleanlab soát tay Top-300 Train (133 giữ / 167 sửa / 213 nhãn) → Gate G1 (-0.0040 vs df_val) → BÁC BỎ (lệch chuẩn dev)
    │
-   ├──► [NB05] Giải thích XAI (Linear SHAP Fidelity 87.88% + Occlusion [UNK] trên Frozen PhoBERT + ML Stacking)
-   │           & Gom 5 cụm Actionable Insights (từ khóa Log-odds + DF≥5) ──► actionable_insights.csv
+   ├──► [NB04 + NB07 + src/aspect_features.py + src/modeling.py] Clause-Aware Aspect Pooling + Dual-Mode ML Stacking (v4.4)
+   │      • Đóng băng 100% vinai/phobert-base-v2 + BAAI/bge-m3 (requires_grad=False, 0 fine-tune, 0 API ngoài)
+   │      • Tách mệnh đề theo liên từ đối lập → gộp token RIÊNG cho từng khía cạnh (pho_aspect + bge_aspect)
+   │      • Kiểm định cổng Val mù G0–G4: G0 (0.7847) → G2 ⚡ Nhanh (0.7921, +0.0074) → G3a BGE global (0.7888, LOẠI) → G3b 🎯 Chính xác (0.7960, +0.0039)
+   │      • Hiệu chuẩn 1 tầng thuần trên df_calib (300 câu): 🎯 τ = 0.4428 (ECE = 0.0080–0.0415) | ⚡ τ = 0.4404 (ECE = 0.0127–0.0396)
+   │      • Sealed Test (N = 2,224): 🎯 Chính xác = 0.7942 (+0.0193 vs v4.3, CI [+0.0125, +0.0257]; +0.0480 vs Base, CI [+0.0387, +0.0571])
+   │                                ⚡ Nhanh = 0.7914 (+0.0166 vs v4.3, CPU 180.9 ms/câu, RAM 1,033 MB, Val–Test gap 0.0007)
+   │
+   ├──► [NB05] Giải thích XAI (Linear SHAP Fidelity 86.47% + Occlusion [UNK] trên gói Stacking v4.4)
+   │           & Gom 5 cụm Actionable Insights phủ 100% của 1,198 review tiêu cực (2,131 lượt đề cập) ──► actionable_insights.csv
    │
    ├──► [NB06 + src/excel_ingestion.py] Đọc 10/10 file Excel/CSV bẩn (Magic Bytes, Unmerge, PII, Formula Injection)
-   │           + Dynamic CPU Speed Router (≤ 60s chạy FrozenPhoBERT_ML_Stacking ~118.2 ms/câu, vượt ngưỡng fallback Baseline)
+   │           + Dynamic CPU Speed Router (⚡ Nhanh ~180.9 ms/câu; 🎯 Chính xác giới hạn an toàn ≤ 300 dòng)
    │
-   └──► [webapp/] Web Demo nghiên cứu (1 server FastAPI :8000 phục vụ API + bản build tĩnh React/Vite Liquid Glass)
+   └──► [webapp/] Web Demo Dual-Mode (1 server FastAPI :8000 + React/Vite Liquid Glass: ⚡ Nhanh mặc định / 🎯 Chính xác lazy-load)
 ```
 
-### 1.3. Tại sao nhóm tách 4 file lõi trong `src/`? (Điểm cộng lớn về tư duy kỹ sư)
-Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng notebook rồi viết lại một bản khác cho Web App (rất dễ gây lỗi lệch kết quả giữa lúc train và lúc chạy thật — gọi là **Training-Serving Skew**), nhóm gom toàn bộ logic lõi vào 4 module dùng chung trong `src/`:
-- `src/text_cleaner.py`: Làm sạch 7 bước, ẩn danh PII, tách từ `pyvi` có `threading.Lock()`, lọc câu rác `check_no_content()`.
+### 1.3. Tại sao nhóm tách 7 file lõi trong `src/`? (Điểm cộng lớn về tư duy kỹ sư)
+Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng notebook rồi viết lại một bản khác cho Web App (rất dễ gây lỗi lệch kết quả giữa lúc train và lúc chạy thật — gọi là **Training-Serving Skew**), nhóm gom toàn bộ logic lõi vào `src/`:
+- `src/text_cleaner.py`: Làm sạch 7 bước (tách dính dấu câu 99.8%, giải nhập nhằng `bh`), ẩn danh PII, tách từ `pyvi` có `threading.Lock()`, lọc câu rác `check_no_content()`.
 - `src/labels.py`: Giải mã nhãn UIT-ViSFD 5×4, tính bộ chỉ số `compute_absa_metrics`, `compute_paired_bootstrap_ci`, lọc trùng gần `dedup_remove_train_neardup`, phân loại Khiếu nại ngầm `classify_silent_complaint_levels`, và hậu xử lý dùng chung `build_absa_postprocess`.
-- `src/modeling.py`: Chia Dev 3 phần `split_dev_three_way`, bộ trích xuất đóng băng `FrozenPhoBertExtractor` (`requires_grad=False`, `add_pooling_layer=False`), `build_hybrid_features`, khởi tạo tĩnh embedding ngữ nghĩa cho PII `init_semantic_pii_embeddings`, `ABSATemperatureScaler`, `tune_absa_calib_threshold`, và nạp/suy diễn gói ML `load_phobert_ml_bundle` / `predict_phobert_ml_probs`.
+- `src/aspect_features.py`: Tách mệnh đề (`split_clauses`), gán khía cạnh theo từ điển kép (`LEXICONS_SEG`/`LEXICONS_RAW`), `FrozenEncoder` (hỗ trợ `VOC_HF_CACHE`/`.hf_cache` ổ D), `extract_aspect_pooled`, `build_aspect_view`.
+- `src/error_analysis.py` & `src/label_review.py`: Phân rã lỗi Detection/Polarity & lát cắt đối lập (`NB08 Part A`), xếp hạng Cleanlab & xuất/nhập bảng rà soát nhãn Excel (`NB08 Part B`).
+- `src/modeling.py`: Chia Dev 3 phần `split_dev_three_way`, `FrozenPhoBertExtractor` (`extract_aspect` bảo toàn casing/dấu câu), `build_hybrid_features`, `ABSATemperatureScaler`, `tune_absa_calib_threshold`, và nạp/suy diễn `stacking_v44` (`load_phobert_ml_bundle` / `predict_phobert_ml_probs`).
 - `src/excel_ingestion.py`: Đọc file bằng Magic Bytes `read_any_file`, chống Zip-Bomb, chọn sheet, dò dòng tiêu đề, unmerge đúng vùng ô gộp, dò cột text/sao, che PII dạng bảng `mask_tabular_pii`, chống Formula Injection `sanitize_excel_dataframe`.
 
-### 1.4. 8 con số vàng cần nhớ nằm lòng (100% từ `models/model_metadata.json` & `NB04`–`NB05`)
+### 1.4. 8 con số vàng cần nhớ nằm lòng (100% từ `models/model_metadata.json` & `NB04`–`NB08`)
 
-| Chỉ số | Giá trị chính xác (`v4.3`) | Ý nghĩa để nói ngắn trước hội đồng |
+| Chỉ số | Giá trị chính xác (`v4.4`) | Ý nghĩa để nói ngắn trước hội đồng |
 | :--- | :---: | :--- |
-| **Kích thước tập sạch** | `7,762 / 1,110 / 2,224` | Train / Dev (`250 eyeball + 300 calib + 560 val`) / Test (`0` câu trùng chéo; sạch `99.8%` dính dấu câu & `0` chấm lặp) |
-| **ABSA Macro-F1 (Test)** | **`0.7748`** vs `0.7461` | 6-View Cross-Aspect ML Stacking vượt Baseline **`+0.0287`** (Bootstrap 95% CI `[+0.0201, +0.0368]`) |
-| **Mean 4-Class Macro-F1** | **`0.7097`** vs `0.6947` | Vượt Baseline trên **cả 5/5 nhóm khía cạnh** (`+0.0150`; trên Val nhảy lên `0.7239`) |
-| **Review Exact-Match (5/5)** | **`43.48%`** | Tỉ lệ review mà mô hình ML đoán đúng *đồng thời cả 5 khía cạnh* trên tập Test (`+1.62%` vs v4.2) |
-| **Calibration (ECE & $\tau$)** | `ECE = 0.0106–0.0404`, `τ = 0.4579` | Hiệu chuẩn 1 tầng thuần trên `df_calib`; cờ 18.39% ca khó bắt trúng lỗi **`82.64%`** (`BATTERY ECE = 0.0106`) |
-| **Khiếu nại ngầm 4–5★ (Test)** | Macro F1 `0.7110` · Mức Cao **`0.6957`** | Trên `1,397` câu 4–5★, bắt mức Cao vượt Baseline (`0.6467`) tới **`+4.90%`** (Acc `80.96%`) |
-| **SHAP Surrogate Fidelity** | **`87.88%`** per-aspect | Độ đồng thuận giữa 5 đầu Linear SHAP với 6-View Stacking trên toàn bộ 2,224 câu Test (`54.81%` khớp 5/5) |
-| **Excel thực chiến & CPU (NB06)** | **`10/10` PASS · `118.2 ms/câu`** | Nhận diện đúng 10 định dạng Excel bẩn và chạy trực tiếp trên CPU laptop 8 GB RAM chỉ `~0.12s/câu` |
+| **Kích thước tập sạch** | `7,762 / 1,110 / 2,224` | Train / Dev (`250 eyeball + 300 calib + 560 val`) / Test (`0` câu trùng chéo; SHA-256 `ad1b0833a88851e2`) |
+| **ABSA Macro-F1 (🎯 Chính xác)** | **`0.7942`** vs `0.7748` (v4.3) / `0.7461` (Base) | 8-View Clause-Aware vượt v4.3 **`+0.0193`** (CI `[+0.0125, +0.0257]`) và Baseline **`+0.0480`** (CI `[+0.0387, +0.0571]`) |
+| **ABSA Macro-F1 (⚡ Nhanh)** | **`0.7914`** · `180.9 ms/câu` · `1,033 MB` | Chỉ dùng 1 encoder PhoBERT đóng băng, vượt v4.3 **`+0.0166`** (CI `[+0.0106, +0.0224]`), Val–Test gap **`0.0007`** |
+| **Mean 4-Class & Exact-Match** | **`0.7316`** · **`46.49%`** | Thắng v4.3 trên **cả 5/5 khía cạnh** (`+0.0219` 4-cls, `+3.01%` Exact-Match; Val–Test gap chỉ `0.0018`) |
+| **Calibration (ECE & $\tau$)** | `ECE = 0.0080–0.0415`, `τ = 0.4428` | Hiệu chuẩn 1 tầng thuần trên `df_calib`; 🎯 gắn cờ `13.08%` bắt lỗi **`79.04%`** (`⚡ Nhanh: 81.17%`, `τ = 0.4404`) |
+| **Khiếu nại ngầm 4–5★ (Test)** | 🎯 Cao `0.6902` (Macro `0.7098`) · ⚡ Cao **`0.7032`** | Trên `1,397` câu 4–5★, cả 2 chế độ đều vượt xa Baseline (`0.6467`); ⚡ Nhanh đạt Macro **`0.7257`** |
+| **SHAP Surrogate & Insights** | Fidelity **`86.47%`** · **`1,198` review** | Độ đồng thuận 5 đầu Linear SHAP với 8-View Stacking (`50.45%` khớp 5/5); 5 cụm phủ `100%` review chê (`2,131` lượt) |
+| **Excel thực chiến & Tests** | **`10/10` PASS · `90/90` pytest PASS** | Đọc trọn 10 định dạng Excel bẩn + Web App 2 chế độ + toàn bộ 90 bài test tự động PASS 100% |
 
 ---
 
@@ -74,45 +80,71 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
    python -m uvicorn webapp.backend.app.main:app --host 127.0.0.1 --port 8000
    ```
 2. Đợi ~10–15 giây cho PhoBERT nạp xong (`Application startup complete`), mở Chrome/Edge vào `http://127.0.0.1:8000`.
-3. Kiểm tra chấm xanh **`FrozenPhoBERT_ML_Ensemble ONLINE`** đã sáng trên góc trái. *(Nếu phòng chiếu máy chiếu quá sáng làm khó nhìn nền kính trong, bấm nút **`✦ Kính: Mờ đậm`** ở góc trên để tăng tương phản chữ ngay lập tức.)*
+3. Kiểm tra chấm xanh **`v4.4 ⚡ Nhanh ONLINE`** đã sáng trên góc trái và thanh chọn chế độ **`⚡ Nhanh / 🎯 Chính xác`** hiển thị rõ ràng. *(Nếu phòng chiếu máy chiếu quá sáng làm khó nhìn nền kính trong, bấm nút **`✦ Kính: Mờ đậm`** ở góc trên để tăng tương phản chữ ngay lập tức.)*
 
 ### 4 nhịp thuyết trình (tổng 5 phút)
 
-#### Nhịp 1 (0:00 – 0:45) — Đặt bài toán & Khoe ngay True ABSA 5×4 + Khiếu nại ngầm
-- **Thao tác:** Đứng ngay tab `01 // PHÂN TÍCH 1 CÂU` (mặc định đã chạy sẵn **Preset `#A Khiếu nại ngầm 5★`**).
+#### Nhịp 1 (0:00 – 0:45) — Đặt bài toán & Khoe ngay True ABSA 5×4 + Khiếu nại ngầm + Dual-Mode
+- **Thao tác:** Đứng ngay tab `01 // PHÂN TÍCH 1 CÂU` (mặc định đã chạy sẵn **Preset `#A Khiếu nại ngầm 5★`** ở chế độ **⚡ Nhanh**).
 - **Lời thoại gợi ý:**
-  > *"Trên sàn TMĐT Việt Nam, bình luận điện thoại rất hay vừa khen vừa chê, và đặc biệt có tình trạng **Khiếu nại ngầm**: khách chấm 4–5 sao vì giao hàng nhanh nhưng trong bài lại chê pin tụt, máy nóng. Tuân thủ đúng môn Máy học, nhóm em đóng băng hoàn toàn `PhoBERT-base-v2` chỉ làm bộ trích xuất đặc trưng đa góc nhìn `mean+max` (1,536 chiều), ghép với Word/Char-WB TF-IDF + 30 đặc trưng miền cấu trúc và dùng **6-View Cross-Aspect Level-2 OOF Stacking** (100% Máy học cổ điển) phân loại bài toán **True ABSA 5×4**.*
+  > *"Trên sàn TMĐT Việt Nam, bình luận điện thoại rất hay vừa khen vừa chê, và đặc biệt có tình trạng **Khiếu nại ngầm**: khách chấm 4–5 sao nhưng trong bài lại chê pin tụt, máy nóng. Tuân thủ đúng môn Máy học (0 fine-tune, 0 API ngoài), nhóm em đóng băng hoàn toàn `PhoBERT-base-v2` và `BGE-M3`, dùng kỹ thuật **Clause-Aware Aspect Pooling** (tách mệnh đề theo liên từ đối lập rồi gộp token riêng từng khía cạnh) kết hợp **Cross-Aspect Level-2 OOF Stacking** (100% ML cổ điển) với 2 chế độ: **⚡ Nhanh** (7-View chỉ PhoBERT, `180.9 ms/câu`) và **🎯 Chính xác** (8-View thêm BGE-M3).*
   > *Như câu mẫu 5 sao này: máy tách rõ **Giá & Hậu mãi = Tích cực**, nhưng **Hiệu năng & Pin = Tiêu cực** → báo tổng quan **Hỗn hợp**, bật cảnh báo **Khiếu nại ngầm Mức Cao**, đồng thời hiện từ khóa **SHAP** giải thích (`tụt`, `nóng` đỏ; `giao_hàng`, `nhanh` xanh)."*
 
 #### Nhịp 2 (0:45 – 2:15) — Mời Thầy đọc câu test trực tiếp + So sánh Baseline + Kiểm duyệt ca khó
 - **Lời thoại mở lời:**
-  > *"Em xin mời thầy đọc giúp em một câu đánh giá điện thoại bất kỳ — có thể có teencode, dính dấu câu, viết tắt `bh`, số điện thoại, hoặc khen 5 sao nhưng chê khéo để em chạy trực tiếp trên Frozen PhoBERT + 6-View ML Stacking ạ."*
-- **Thao tác:** Xóa ô văn bản → gõ câu của thầy → bấm chọn số sao thầy nói → nhấn **`Ctrl + Enter`** (~0.12 giây trả kết quả).
+  > *"Em xin mời thầy đọc giúp em một câu đánh giá điện thoại có 2 vế đối lập (khen A nhưng chê B), có teencode, SĐT hoặc từ `bh` để em chạy trực tiếp trên v4.4 ạ."*
+- **Thao tác:** Xóa ô văn bản → gõ câu của thầy → bấm chọn số sao → nhấn **`Ctrl + Enter`** (~0.18 giây trả kết quả).
 - **Chỉ nhanh 4 điểm đắt giá dựa trên kết quả vừa ra:**
-  1. **Tiền xử lý sạch & ẩn danh PII:** Chỉ khung `TIỀN XỬ LÝ (pyvi + teencode)` — cho thầy thấy từ ghép tiếng Việt được nối gạch dưới (`giao_hàng`, `màn_hình`), dấu câu dính chữ được tách sạch, `bh` phân giải đúng ngữ cảnh (*bây giờ* vs *bảo hành*) và PII tự động chuyển thành `[PHONE]`, `[PERSON]`, `[ORDER_ID]`.
-  2. **Ma trận xác suất 5×4 đã hiệu chuẩn 1 tầng thuần:** Chỉ cột xác suất `P0..P3` — giải thích xác suất đã qua **Temperature Scaling 1 tầng thuần** riêng cho từng đầu trên tập `df_calib` để không bị tự tin ảo (`ECE = 0.0106–0.0404`).
-  3. **Đối chứng sống với Baseline:** Tích vào ô **`Chạy nhanh Baseline TF-IDF`** ngay trên chính câu thầy vừa đọc → so sánh trực tiếp giữa TF-IDF `LogisticRegression` đơn thuần và Rich Hybrid Frozen PhoBERT + 6-View ML Stacking, sau đó bỏ tích để quay lại mô hình chính.
-  4. **Không "đoán bừa" (`NEEDS_REVIEW` + Feedback):** Bấm nhanh **Preset `#B Ca khó`** (~10 giây), chỉ dòng `⚠ nghi sót (<0.4579)` và hai nút **`✓ Đúng / ✕ Sai`** → *"Với 15% ca mô hình ít tự tin nhất (`min_conf < 0.4579`), hệ thống tự gắn cờ `NEEDS_REVIEW` (bắt trúng lỗi **82.64%**) để chuyển người kiểm duyệt; khi bấm Đúng/Sai, backend tự che lại PII rồi lưu log JSONL phục vụ cải tiến vòng sau."*
+  1. **Tiền xử lý sạch & ẩn danh PII:** Chỉ khung `TIỀN XỬ LÝ (pyvi + teencode)` — từ ghép nối gạch dưới, dấu câu dính chữ tách sạch, `bh` phân giải ngữ cảnh (*bây giờ* vs *bảo hành*) và PII tự chuyển thành `[PHONE]`, `[PERSON]`, `[ORDER_ID]`.
+  2. **Ma trận xác suất 5×4 đã hiệu chuẩn 1 tầng thuần:** Xác suất qua **Temperature Scaling 1 tầng** riêng từng đầu trên `df_calib` (`ECE = 0.0080–0.0415` cho 🎯, `0.0127–0.0396` cho ⚡).
+  3. **Đối chứng sống với Baseline:** Tích vào **`Chạy nhanh Baseline TF-IDF`** ngay trên chính câu thầy vừa đọc → so sánh trực tiếp, sau đó bỏ tích.
+  4. **Không "đoán bừa" (`NEEDS_REVIEW` + Feedback):** Bấm nhanh **Preset `#B Ca khó`** (~10 giây), chỉ dòng `⚠ nghi sót (<0.4404)` và hai nút **`✓ Đúng / ✕ Sai`** → *"Với 15% ca mô hình ít tự tin nhất, hệ thống tự gắn cờ `NEEDS_REVIEW` (Precision bắt trúng lỗi **81.17%** ở ⚡ Nhanh / **79.04%** ở 🎯 Chính xác); khi bấm Đúng/Sai, backend tự che lại PII rồi lưu log JSONL."*
 
 #### Nhịp 3 (2:15 – 3:30) — Xử lý thực chiến 10 loại file Excel bẩn (Tab `02 // UPLOAD EXCEL`)
 - **Thao tác:** Bấm chuyển tab **`02 // UPLOAD EXCEL (NB06)`**, bấm nút file **`10_html_table_as_xls.xls`** (hoặc `09_merged_cells_pagination.xlsx`).
 - **Lời thoại gợi ý:**
-  > *"Đi thực tế doanh nghiệp không ai xuất file CSV sạch chuẩn như tập học thuật. File xuất từ sàn/ERP hay bị đổi đuôi (bảng HTML đổi đuôi thành `.xls`), dòng tiêu đề bị đẩy lệch bởi banner, gộp ô, hoặc lẫn cột SĐT/địa chỉ khách hàng.*
-  > *Ở đây hệ thống tự nhận diện file bằng **Magic Bytes** (`html_xls`), tự dò dòng tiêu đề, tự tìm cột bình luận và cột sao, **tự động che toàn bộ cột PII** trước khi suy diễn. Đặc biệt có **Dynamic CPU Router**: đo tốc độ 8 dòng đầu, nếu ước lượng ≤ 60 giây chạy Frozen PhoBERT + 6-View ML Stacking (chỉ `118.2 ms/câu`), còn file hàng chục nghìn dòng trên máy yếu sẽ tự fallback sang Baseline TF-IDF. Bấm lọc **Khiếu nại ngầm** sẽ ra ngay các ca 4–5★ có lỗi, và bấm tải `.xlsx` sẽ xuất file đã chống lỗ hổng **Excel Formula Injection**."*
+  > *"File xuất từ sàn/ERP hay bị đổi đuôi (bảng HTML đổi đuôi thành `.xls`), dòng tiêu đề lệch bởi banner, gộp ô, hoặc lẫn cột SĐT/địa chỉ khách hàng.*
+  > *Hệ thống tự nhận diện file bằng **Magic Bytes** (`html_xls`), tự dò header, unmerge đúng ô gộp, **tự động che toàn bộ cột PII** trước khi suy diễn. Với **Dynamic CPU Router** ở chế độ ⚡ Nhanh (~`180.9 ms/câu`), file lớn > 60s tự fallback Baseline; còn chế độ 🎯 Chính xác chủ động giới hạn an toàn `≤ 300 dòng` tránh nghẽn CPU. Bấm lọc **Khiếu nại ngầm** sẽ ra ngay các ca 4–5★ có lỗi, và tải `.xlsx` đã chống **Excel Formula Injection**."*
 
 #### Nhịp 4 (3:30 – 5:00) — Kết quả thực nghiệm & 5 cụm Actionable Insights (Tab `03 // INSIGHTS & SHAP`)
 - **Thao tác:** Chuyển tab **`03 // INSIGHTS & SHAP`**.
 - **Lời thoại gợi ý:**
-  > *"Trên tập Test niêm phong 2,224 review, sau khi đấu loại 6 họ ML cổ điển trên `df_val`, mô hình thắng cuộc **6-View Cross-Aspect Level-2 OOF Stacking** đạt **ABSA Macro-F1 = 0.7748**, vượt Baseline TF-IDF LogisticRegression (`0.7461`) tới **`+0.0287`** có ý nghĩa thống kê với khoảng tin cậy Paired Bootstrap 95% là **`[+0.0201, +0.0368]`** và thắng trên **cả 5/5 khía cạnh** (`Mean 4-class = 0.7097`); tỉ lệ đúng trọn vẹn cả 5 khía cạnh cùng lúc đạt **43.48%**, và F1 bắt Khiếu nại ngầm mức Cao đạt **0.6957** (vượt Baseline `+4.90%`, Macro F1 `0.7110`)."*
+  > *"Trên tập Test niêm phong 2,224 review, nhờ **Clause-Aware Aspect Pooling** qua cổng kiểm định mù G0–G4 trên `df_val`, phiên bản **v4.4 🎯 Chính xác (8-View)** đạt **ABSA Macro-F1 = 0.7942**, vượt phiên bản trước v4.3 (`0.7748`) tới **`+0.0193`** (CI 95% **`[+0.0125, +0.0257]`**), vượt Baseline (`0.7461`) tới **`+0.0480`** (CI **`[+0.0387, +0.0571]`**), thắng cả **5/5 khía cạnh** (`Mean 4-class = 0.7316`, Exact-Match **`46.49%`**, Val→Test gap chỉ **`0.0018`**). Chế độ **⚡ Nhanh** chỉ dùng 1 encoder PhoBERT cũng đạt **`0.7914`** (Val→Test gap `0.0007`) và Khiếu nại ngầm Cao F1 **`0.7032`**."*
 - **Thao tác chốt:**
-  - Bấm mở rộng dòng Cụm **`#01 Hiệu năng & Cấu hình (799 ca — 35.93%)`** cho thầy thấy từ khóa bigram, bình luận mẫu thực tế và khuyến nghị kỹ thuật.
-  - Bấm phóng to nhanh hình **`fig_ml_models_comparison.png`** (đấu loại 6 họ ML + Stacking) và **`shap_top_negative_words.png`** (nhắc Fidelity đạt `87.88%`).
+  - Bấm mở rộng Cụm **`#01 Hiệu năng & Cấu hình (818 ca — 36.78%)`** xem từ khóa bigram, bình luận mẫu và khuyến nghị kỹ thuật.
+  - Bấm phóng to **`fig_ml_models_comparison.png`** và **`shap_top_negative_words.png`** (Fidelity `86.47%`).
 - **Câu kết (15 giây):**
-  > *"Điểm cốt lõi của nhóm là tuân thủ trọn vẹn chuẩn môn Máy học — chỉ dùng PhoBERT đóng băng làm bộ trích xuất đặc trưng đa góc nhìn `mean+max`, thiết kế Rich Hybrid Feature Engineering và 6-View Cross-Aspect OOF Stacking — đồng thời kiểm soát chặt toàn bộ vòng đời: chống data leakage 4 lớp, hiệu chuẩn 1 tầng thuần bắt lỗi `82.64%`, đọc trọn 10/10 file Excel bẩn thực tế và đóng gói chạy hoàn toàn offline trên laptop 8 GB RAM chỉ `118 ms/câu`."*
+  > *"Điểm cốt lõi của nhóm là tuân thủ 100% chuẩn môn Máy học (0 fine-tune, 0 API ngoài), làm nghiên cứu bài bản từ phân tích lỗi, soát tay 300 câu Cleanlab, kiểm định cổng Val mù G0–G4 (dám loại G1 và G3a), đột phá bằng Clause-Aware Aspect Pooling lên `0.7942` và đóng gói Web App Dual-Mode với **90/90 tests PASS**."*
 
 ---
 
-## PHẦN 3. NGÂN HÀNG 27 CÂU HỎI PHẢN BIỆN THỰC CHIẾN CỦA GIẢNG VIÊN
+## PHẦN 3. NGÂN HÀNG 31 CÂU HỎI PHẢN BIỆN THỰC CHIẾN CỦA GIẢNG VIÊN
+
+### NHÓM 0 — CÂU HỎI ĐINH VỀ ĐỘT PHÁ v4.4 (CLAUSE-AWARE ASPECT POOLING, CLEANLAB G1 & DUAL-MODE)
+
+#### Câu 0A: Vì sao thêm `bge_sem` toàn câu (G3a) lại LÀM TỤT điểm (`-0.0033`), còn `bge_aspect` (G3b) lại TĂNG mạnh lên `0.7960` Val / `0.7942` Test?
+- **Ý thầy kiểm tra:** Bạn có thực sự hiểu nguyên lý của Clause-Aware Aspect Pooling hay chỉ ghép model to hơn để ăn điểm.
+- **Trả lời ăn điểm:** Đây là phát hiện khoa học đắt giá nhất của nhóm:
+  - Khi đưa vector **toàn câu** của `BAAI/bge-m3` (`bge_sem`, G3a) vào stacking đã có PhoBERT toàn câu, nó vẫn trộn lẫn tín hiệu khen-chê của các mệnh đề đối lập (*"pin trâu nhưng camera mờ"*) vào chung một vector, đồng thời tăng số chiều meta-feature gây nhiễu → Val tụt từ `0.7921 → 0.7888 (-0.0033)` và cổng Val tự động **LOẠI**.
+  - Ngược lại, **Clause-Aware Aspect Pooling (`src/aspect_features.py`)** tách câu theo dấu câu và liên từ chuyển ý (`nhưng`, `tuy nhiên`, `mỗi tội`...), gán từng mệnh đề vào đúng khía cạnh qua từ điển kép rồi pool riêng các token thuộc khía cạnh đó từ 1 lượt forward pass đóng băng (`requires_grad=False`). Nhờ vậy `pho_aspect` (G2) đẩy Val `+0.0074` (`0.7847 → 0.7921`) và `bge_aspect` (G3b) tiếp tục đẩy lên **`0.7960` (`+0.0039`)**, riêng lát cắt câu đối lập nhảy vọt từ **`0.6864 → 0.7135 (+2.71%)`**, và trên Sealed Test đạt **`0.7942`** (`+0.0193` vs v4.3, thắng cả 5/5 khía cạnh, Val→Test gap chỉ `0.0018`)!
+
+#### Câu 0B: Nhóm đã mất công chạy Cleanlab và rà soát tay 300 câu Train (`167` sửa / `213` nhãn), tại sao Gate G1 lại bị LOẠI (`-0.0040`)? Vậy công sức đó có vô ích không?
+- **Ý thầy kiểm tra:** Tư duy thực nghiệm trung thực với negative results và hiểu hiện tượng distribution/guideline shift.
+- **Trả lời ăn điểm:** Hoàn toàn **không vô ích** — trái lại là bằng chứng rất mạnh về kỷ luật khoa học:
+  - Khi sửa 213 nhãn trên Train theo quy ước sạch hơn, riêng `BATTERY` thực sự tăng `+0.0040` (do phát hiện lỗi hệ thống tập gốc hay bỏ sót nhãn *"pin trâu"*), nhưng `PRICE_SER` lại tụt `-0.0172` vì tập `df_val` và `df_test` chuẩn benchmark UIT-ViSFD **chưa được sửa nhãn** (nếu tự sửa Test sẽ phá vỡ tính khách quan của benchmark!). Sửa Train tạo ra **lệch quy ước gán nhãn (annotator-guideline shift)** với Dev/Test.
+  - Cổng đánh giá mù `df_val` đã phát hiện ngay độ tụt `-0.0040` và tự động bác bỏ G1, đồng thời minh bạch tỷ lệ nhiễu nhãn có thật của UIT-ViSFD để giải thích trần lỗi ở Phần phân tích lỗi.
+
+#### Câu 0C: Dùng thêm `BAAI/bge-m3` (568M tham số) có vi phạm quy định "không fine-tune Deep Learning / không dùng API ngoài" của môn Máy học không?
+- **Ý thầy kiểm tra:** Kiểm tra tính tuân thủ cứng của đồ án môn học.
+- **Trả lời ăn điểm:** **Hoàn toàn tuân thủ 100%**, vì:
+  1. Cả `vinai/phobert-base-v2` lẫn `BAAI/bge-m3` đều đặt `p.requires_grad = False`, chạy duy nhất 1 lượt `torch.inference_mode()` để rút đặc trưng số thực (`0` epoch fine-tune, `0` bước lan truyền ngược, `0` trainable neural params).
+  2. Toàn bộ bộ phân loại Level-1 và Meta-Stacking Level-2 đều là thuật toán **Máy học cổ điển thuần túy** (`LogisticRegression`, `LinearSVC`, `LightGBM`, `ABSATemperatureScaler`).
+  3. Trọng số tải về cục bộ/Colab chạy offline — **0 external API calls** (không gọi OpenAI/Gemini/cloud API).
+
+#### Câu 0D: Vì sao Web App lại phải làm 2 chế độ **⚡ Nhanh** và **🎯 Chính xác**, và giới hạn Excel `≤ 300 dòng` cho chế độ Chính xác?
+- **Trả lời ăn điểm:** Thiết kế theo đúng bài toán kỹ thuật triển khai thực tế:
+  - **⚡ Nhanh (mặc định, preload):** Chỉ cần 1 encoder PhoBERT đóng băng, đạt Test **`0.7914`** (đã vượt v4.3 `+0.0166`, Val–Test gap `0.0007`), chạy CPU chỉ **`180.9 ms/câu`**, RAM **`1,033 MB`** — mở web lên là demo mượt ngay trên laptop 8 GB RAM.
+  - **🎯 Chính xác (lazy-load):** Nạp thêm `BAAI/bge-m3` theo cơ chế double-checked locking (hỗ trợ cache trên ổ D qua `VOC_HF_CACHE`/`.hf_cache` tránh đầy ổ C), đạt Test **`0.7942`**, nhưng chạy CPU nặng hơn nên chủ động chặn sớm (trả HTTP `400` trước khi nạp model) nếu file Excel vượt `300` dòng để không treo server!
 
 ### NHÓM A — TIỀN XỬ LÝ DỮ LIỆU, TEENCODE, PII, `pyvi` & CHỐNG DATA LEAKAGE
 
@@ -153,7 +185,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 - **Vị trí code:** `src/text_cleaner.py` dòng 170, 179, 352–364 (`segment_words`), kiểm chứng ở `NB01` Cell `11` & `27`.
 
 #### Câu 6: Nhóm chống Data Leakage (rò rỉ dữ liệu) kỹ đến mức nào? Tại sao trong `NB01` lại có bước lọc `near-duplicate` và kiểm tra mã băm `SHA-256`?
-- **Ý thầy kiểm tra:** Độ tin cậy khoa học của điểm F1 `0.7748` (không bị ảo do câu giống hệt nhau nằm ở cả Train và Test).
+- **Ý thầy kiểm tra:** Độ tin cậy khoa học của điểm F1 `0.7942` (không bị ảo do câu giống hệt nhau nằm ở cả Train và Test).
 - **Trả lời ăn điểm:** Nhóm chống leakage theo **4 lớp tường lửa**:
   1. **Lớp 1 — Khử trùng nội bộ Train & Dev (`NB01` Cell `19`–`20`):** Chuẩn hóa khóa `_norm_key` (chữ thường + bỏ dấu câu). Nếu 2 câu trùng nhau mà **mâu thuẫn nhãn** (nhiễu gán nhãn) thì **xóa sạch cả nhóm**, không giữ bừa; nếu cùng nhãn thì giữ 1 bản.
   2. **Lớp 2 — Xóa trùng khớp tuyệt đối giữa Train với Dev/Test (`NB01` Cell `21`–`22`):** Xóa mọi dòng trong Train có `sentence_clean` trùng với Dev hoặc Test, xác minh `train ∩ dev = 0`, `train ∩ test = 0`, `dev ∩ test = 0`.
@@ -166,7 +198,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 - **Trả lời ăn điểm:** Nếu vừa nhìn vào Dev để soi lỗi sửa rule, vừa dùng Dev để chọn mô hình/siêu tham số, vừa dùng Dev để học ngưỡng hiệu chuẩn, thì tập Dev sẽ bị **overfit ngầm** (rò rỉ lựa chọn mô hình). Tách thành 3 tập rời nhau hoàn toàn (`split_dev_three_way` phân tầng theo `sentiment + aspect_group`):
   - **`Eyeball (250)`:** Duy nhất tập được mở mắt ra đọc từng câu sai để phân tích lỗi và sửa tiền xử lý.
   - **`Val (560)`:** Tập mù chỉ dùng chấm điểm để chọn mô hình thắng cuộc (Baseline & 6-View Cross-Aspect ML Stacking).
-  - **`Calib (300)`:** Tập mù dành riêng cho bước **Temperature Scaling 1 tầng thuần** và tìm ngưỡng ngân sách kiểm duyệt `τ_conf = 0.4579`.
+  - **`Calib (300)`:** Tập mù dành riêng cho bước **Temperature Scaling 1 tầng thuần** và tìm ngưỡng ngân sách kiểm duyệt (`τ_conf = 0.4428` cho 🎯 Chính xác / `0.4404` cho ⚡ Nhanh).
   - **`Test (2,224)`:** Niêm phong hoàn toàn cho tới bước chấm điểm cuối cùng!
 - **Vị trí code:** `src/modeling.py` dòng 47–60 (`split_dev_three_way`), `NB03` Cell `08`, `NB04` Cell `05`.
 
@@ -207,8 +239,8 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
   - **100% đóng băng PhoBERT (`FrozenPhoBertExtractor`, `src/modeling.py`):** Nạp `vinai/phobert-base-v2` với `add_pooling_layer=False`, đặt `p.requires_grad = False` cho toàn bộ trọng số (`0` trainable params), chạy suy diễn 1 lần dưới `torch.inference_mode()` để rút ra vector 1,536 chiều **`mean_max` (`mean_last1 + max_last1`)** — qua ablation 5 chiến lược trên `df_val` vượt `mean_last1` (`0.7291`), `mean_last4` (`0.7183`), `cls_last1` (`0.7021`), `max_last1` (`0.6851`) để đạt **`0.7359`**. Hoàn toàn **0 epoch fine-tune, 0 backprop**!
   - **Tại sao ghép Rich Hybrid (`51,566` chiều) + 6-View Cross-Aspect Level-2 OOF Stacking?**
     - Ablation trên `df_val` chứng minh từng khối đặc trưng đều tăng F1 đơn điệu: `Word TF-IDF 20k (0.7720)` → `+Char-WB 30k (0.7723)` → `+30 Domain/Contrast/Negation/Aspect-Lexicon Features (0.7763)`.
-    - Khi đưa 6 góc nhìn Level-1 đa dạng (Hybrid LogReg `C=1.0`, Hybrid LinearSVC `C=0.2`, 2-Stage Hierarchical, Hybrid LightGBM, Pure Semantic Frozen LogReg, Pure Lexical LinearSVC) qua **5-fold OOF Stacking bên trong `df_train`**, mỗi đầu Level-2 nhận toàn bộ `120` chiều log-odds của cả 5 khía cạnh để học tương quan liên khía cạnh (Cross-Aspect), giúp **Val nhảy lên `0.7847` (`4cls = 0.7239`)** và **Test đạt `0.7748`** (`+0.0287` vs Baseline, `95% CI [+0.0201, +0.0368]`, thắng **5/5 khía cạnh**)!
-- **Vị trí code:** `src/modeling.py` (`FrozenPhoBertExtractor`, `extract_domain_features`, `build_hybrid_features`, `predict_phobert_ml_probs`) và `NB04` Cell `05–18`.
+    - Khi đưa 8 góc nhìn Level-1 đa dạng (6 view v4.3 + `pho_aspect` + `bge_aspect`) qua **5-fold OOF Stacking bên trong `df_train`**, mỗi đầu Level-2 nhận toàn bộ `160` chiều log-odds của cả 5 khía cạnh (`140` chiều ở chế độ ⚡ Nhanh), giúp **Val nhảy lên `0.7960` (`4cls = 0.7345`)** và **Test đạt `0.7942`** (`+0.0480` vs Baseline, `95% CI [+0.0387, +0.0571]`; `+0.0193` vs v4.3, `95% CI [+0.0125, +0.0257]`, thắng cả **5/5 khía cạnh**)!
+- **Vị trí code:** `src/aspect_features.py`, `src/modeling.py` (`FrozenPhoBertExtractor`, `extract_domain_features`, `build_hybrid_features`, `predict_phobert_ml_probs`) và `NB04` / `NB07`.
 
 #### Câu 12: Dữ liệu ABSA 5×4 mất cân bằng lớp rất nặng (nhiều câu không nhắc tới khía cạnh → lớp `0=Không có` chiếm đa số, lớp `2=Trung lập` cực ít). Nhóm xử lý mất cân bằng thế nào?
 - **Ý thầy kiểm tra:** Tại sao mô hình không đoán toàn bộ là `Không có` để ăn điểm Accuracy ảo.
@@ -238,23 +270,23 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 - **Trả lời ăn điểm:**
   - **Bước 1 (Ablation 5 chiến lược Pooling trên `df_val`):** So sánh 5 cách gộp token từ encoder đóng băng `vinai/phobert-base-v2` (`add_pooling_layer=False`, `requires_grad=False`): `max_last1 (0.6851)` < `cls_last1 (0.7021)` < `mean_last4 (0.7183)` < `mean_last1 (0.7291)` < **`mean_max (0.7359)`**.
   - **Bước 2 (Feature Ablation & Chống Overfitting trên `df_val`, `n=560`):** Chứng minh tăng tiến `Word20k (0.7720)` → `+Char30k (0.7723)` → `+Domain30 (0.7763)`, đồng thời hạ `C` chống overfit (`LinearSVC C=0.2` cắt Train–Val gap `-5.1%`; `LogReg C=1.0` cắt gap `-7.3%`).
-  - **Bước 3 (6-View Cross-Aspect Level-2 OOF Stacking + Calibration 1 tầng thuần):** Tính 5-fold OOF hoàn toàn trong `df_train` cho 6 góc nhìn Level-1 → học Meta `LogisticRegression(C=0.1, power=0.25)` trên 120 chiều log-odds (chọn thẳng trên `df_val`: **`Val ABSA = 0.7847, Val 4cls = 0.7239`**; cổng `df_val` chủ động bác bỏ bước nhân class multiplier thêm vì không cải thiện). Sau đó hiệu chuẩn 1 tầng duy nhất trên `df_calib (300)` và chấm 1 lần duy nhất trên `Test (2,224)` đạt **`0.7748`**. Toàn bộ seed cố định `42`.
+  - **Bước 3 (Cổng Val mù G0–G4 & Dual-Mode OOF Stacking + Calibration 1 tầng thuần):** Tính 5-fold OOF hoàn toàn trong `df_train` cho 7 view (**⚡ Nhanh**: `Val 0.7921`) và 8 view (**🎯 Chính xác**: `Val 0.7960`) → học Meta `LogisticRegression(C=0.1, power=0.25)` → hiệu chuẩn 1 tầng duy nhất trên `df_calib (300)` và mở Test niêm phong 1 lần duy nhất (`2,224` câu) đạt **`0.7942`** (🎯) / **`0.7914`** (⚡). Toàn bộ seed cố định `42`.
 - **Vị trí code:** `NB04` Cell `07–18` và `src/modeling.py` (`FrozenPhoBertExtractor`, `extract_domain_features`, `build_hybrid_features`, `predict_phobert_ml_probs`).
 
 #### Câu 15: Tại sao không đo bằng Accuracy mà dùng `ABSA Macro-F1` và làm thêm `Paired Bootstrap CI 95%`?
 - **Trả lời ăn điểm:**
   - Nếu đo bằng Accuracy, một mô hình lười đoán toàn bộ `0=Không có` vẫn có thể đạt ~70–80% Accuracy vì phần lớn khía cạnh không được nhắc trong 1 câu ngắn!
   - **`ABSA Macro-F1` (`compute_absa_metrics`):** Chỉ tính `TP` khi mô hình **vừa bắt đúng khía cạnh có xuất hiện (`> 0`) vừa đoán đúng cực tính (`yt == yp`)**; phạt cả `FP` (đoán ra khía cạnh không có hoặc sai cực tính) và `FN` (bỏ sót khía cạnh có thật), rồi lấy trung bình đều 5 khía cạnh.
-  - **Paired Bootstrap CI 95% (`1,000` lần lấy mẫu lại có hoàn lại trên cùng bộ chỉ số dòng cho cả 6-View Stacking và Baseline LogisticRegression):** Chứng minh mức tăng **`+0.0287`** (khoảng tin cậy **`[+0.0201, +0.0368]`**, gần gấp đôi biên v4.2 và nằm hoàn toàn lớn hơn 0) là **có ý nghĩa thống kê**, không phải do ăn may chia mẫu Test. *(Lưu ý trung thực ghi trong `metadata`: CI này đo dao động mẫu Test với 1 training seed = 42.)*
+  - **Paired Bootstrap CI 95% (`1,000` lần lấy mẫu lại có hoàn lại):** Chứng minh v4.4 🎯 Chính xác tăng **`+0.0480`** so với Baseline (`95% CI [+0.0387, +0.0571]`) và tăng **`+0.0193`** so với phiên bản trước v4.3 (`95% CI [+0.0125, +0.0257]`) — cả hai khoảng tin cậy đều nằm hoàn toàn lớn hơn 0, khẳng định cải tiến có ý nghĩa thống kê rất vững. *(Lưu ý trung thực ghi trong `metadata`: CI này đo dao động mẫu Test với 1 training seed = 42.)*
 - **Vị trí code:** `src/labels.py` (`compute_absa_metrics`, `compute_paired_bootstrap_ci`), `NB04` Cell `21`.
 
-#### Câu 16: Temperature Scaling là gì? Làm sao ra ngưỡng `τ_conf = 0.4579` và chỉ số `ECE = 0.0106–0.0404` nói lên điều gì?
+#### Câu 16: Temperature Scaling là gì? Làm sao ra ngưỡng `τ_conf = 0.4428` (🎯) / `0.4404` (⚡) và chỉ số `ECE = 0.0080–0.0415` nói lên điều gì?
 - **Ý thầy kiểm tra:** Đây là một trong những điểm mạnh DS sâu nhất của nhóm — giải thích rành mạch là cực kỳ ghi điểm!
 - **Trả lời ăn điểm:**
-  - Các mô hình phân loại có trọng số lớp dễ bị lệch thang xác suất; sang bản `v4.3` nhóm loại bỏ bước hiệu chuẩn lồng 2 tầng cũ, chỉ dùng **1 tầng Temperature Scaling thuần túy (`ABSATemperatureScaler`)** ngay trên log-odds đầu ra của Level-2 Meta Stacking.
-  - **Temperature Scaling 5 đầu độc lập:** Chia vector log-odds đầu $j$ cho 1 tham số nhiệt độ dương $T_j$ trước khi qua Softmax: $p_j = \text{softmax}(z_j / T_j)$. Bộ nhiệt độ $T_0..T_4$ (`[1.2612, 1.0571, 0.9904, 1.0693, 0.8562]`) được tối ưu bằng `L-BFGS-B` để cực tiểu hóa NLL chỉ trên tập **`df_calib` (300 mẫu)** — giữ nguyên argmax nhưng đưa xác suất về đúng tần suất thực tế!
-  - **Kiểm chứng bằng Top-Label ECE (Expected Calibration Error, 10 bins trên Test):** Sai lệch trung bình giữa độ tự tin dự đoán và độ chính xác thực tế chỉ còn **`0.0106 – 0.0404`** trên cả 5 đầu (`BATTERY = 0.0106`, `SCREEN_CAM = 0.0144`).
-  - **Ngưỡng ngân sách kiểm duyệt `τ_conf = 0.4579`:** Với mỗi review lấy `min_conf = min_j(max_c P(absa_j == c))`. Theo ngân sách vận hành thực tế doanh nghiệp chỉ đủ người duyệt lại **`15%`** ca khó nhất (`review_budget = 0.15`), nhóm lấy phân vị 15% của `min_conf` trên `df_calib` ra `τ = 0.4579`. Khi áp sang tập Test niêm phong: tỷ lệ gắn cờ là **`18.39%`** (`409/2,224`, trong sai số 2σ hữu hạn của `n=300`), trong đó **`82.64%`** thực sự là ca có lỗi (bắt gọn **`26.89%`** tổng số ca lỗi). Khi đầu nào bị `pred == 0` mà `conf < 0.4579`, hệ thống chú thích **`(nghi sót)`** để nhân viên kiểm lại.
+  - Dùng **1 tầng Temperature Scaling thuần túy (`ABSATemperatureScaler`)** ngay trên log-odds đầu ra của Level-2 Meta Stacking.
+  - **Temperature Scaling 5 đầu độc lập:** Chia vector log-odds đầu $j$ cho nhiệt độ dương $T_j$ tối ưu bằng `L-BFGS-B` trên `df_calib (300)` (v4.4 🎯: `T = [1.2520, 1.0987, 1.0282, 1.0657, 0.9864]`; ⚡: `T = [1.2505, 1.1066, 1.0004, 1.0668, 0.9166]`) — giữ nguyên argmax nhưng đưa xác suất về đúng tần suất thực tế.
+  - **Kiểm chứng bằng Top-Label ECE (10 bins trên Test):** 🎯 Chính xác đạt **`0.0080 – 0.0415`** (`BATTERY = 0.0080`, `DESIGN_GEN = 0.0094`); ⚡ Nhanh đạt **`0.0127 – 0.0396`**.
+  - **Ngưỡng ngân sách kiểm duyệt 15% trên `df_calib`:** 🎯 Chính xác cho `τ = 0.4428` → gắn cờ **`13.08%`** Test với **Precision bắt trúng lỗi `79.04%`** (`Error Recall 19.33%`); ⚡ Nhanh cho `τ = 0.4404` → gắn cờ **`14.57%`** Test với **Precision bắt trúng lỗi `81.17%`** (`Error Recall 21.66%`). Khi đầu nào `pred == 0` mà `conf < τ`, hệ thống chú thích **`(nghi sót)`**.
 - **Vị trí code:** `src/modeling.py` (`ABSATemperatureScaler`, `tune_absa_calib_threshold`), `NB04` Cell `12`, `18`, `21`.
 
 #### Câu 17: Định nghĩa và công thức phân loại `Khiếu nại ngầm` (`N/A`, `Không`, `Nhẹ`, `Cao`) là gì? Kiểm chứng độ chính xác ra sao?
@@ -263,14 +295,14 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
     - `nc == 0` → **`Không`** (4–5★ đồng nhất, không có phàn nàn).
     - `nc == 1` và `pc >= 1` → **`Nhẹ`** (khen rồi góp ý nhẹ 1 khía cạnh phụ).
     - Còn lại (`nc >= 2`, hoặc `nc == 1` mà **không hề khen** `pc == 0`) → **`Cao`** (cờ đỏ cần CSKH xử lý ngay!).
-  - **Kiểm chứng định lượng trên 1,397 review 4–5★ của tập Test (đối chiếu nhãn thật UIT-ViSFD):** 3-class Macro F1 đạt **`0.7110`** (Acc `80.96%`, tăng `+2.12%` so với v4.2), riêng F1 bắt **Khiếu nại ngầm mức Cao** đạt **`0.6957`** (vượt Baseline `0.6467` tới **`+4.90%`**).
+  - **Kiểm chứng định lượng trên 1,397 review 4–5★ của tập Test (đối chiếu nhãn thật UIT-ViSFD):** Chế độ **⚡ Nhanh** đạt 3-class Macro F1 **`0.7257`**, mức Cao **`0.7032`** (`+5.65%` vs Baseline `0.6467`); chế độ **🎯 Chính xác** đạt Macro F1 **`0.7098`**, mức Cao **`0.6902`** (`+4.35%` vs Baseline).
 - **Vị trí code:** `src/labels.py` (`classify_silent_complaint_levels`), `NB04` Cell `18`.
 
 #### Câu 18: Mô hình hiện tại yếu nhất ở đâu? Nhóm đã phân tích lỗi sâu như thế nào?
 - **Trả lời ăn điểm:** Nhóm phân tích lỗi trên Ma trận nhầm lẫn 4×4 (`fig_absa_v4_confusion.png`) và chỉ rõ 3 điểm yếu minh bạch:
   1. **Lớp `2 = Trung lập` có F1 thấp nhất:** Do số lượng mẫu huấn luyện ít nhất (78–147 câu Test/khía cạnh trừ `PRICE_SER`) và ranh giới ngữ nghĩa tự nhiên giữa *"tạm ổn"* (`Trung lập`) với *"ổn/tốt"* (`Tích cực`) hay *"hơi kém"* (`Tiêu cực`) rất mong manh.
-  2. **Giới hạn của Frozen Feature Extractor (0 fine-tune):** Vì không cập nhật tầng Self-Attention của PhoBERT theo dữ liệu TMĐT, ở các câu xung đột phức tạp (`has_conflict`, F1 = `0.6506`) mô hình ML cổ điển có trần vật lý so với fine-tune end-to-end.
-  3. **Nhiễu gán nhãn UIT-ViSFD ở `PRICE_SER` & `DESIGN_GEN`:** Một phần ca FP/FN đến từ ranh giới mờ giữa `Không có` và `Trung lập` trong nhãn gốc; tuy nhiên lỗi từ đa nghĩa `bh` (*"bây giờ"* vs *"bảo hành"*) đã được khắc phục hoàn toàn ở v4.3.
+  2. **Giới hạn của Frozen Feature Extractor & Lexicon tách vế:** Vì đóng băng 100% encoder, dù Clause-Aware Aspect Pooling đã kéo lát cắt xung đột lên `0.6733` (xung đột có Negative lên `0.6526`, vượt v4.3 `+0.0267`), các câu mỉa mai/hàm ý không chứa từ khóa khía cạnh vẫn là thách thức.
+  3. **Nhiễu gán nhãn gốc UIT-ViSFD:** Đã được nhóm đo định lượng trực tiếp qua 300 mẫu Cleanlab (167 câu có sai sót/thiếu nhãn gốc, đặc biệt `BATTERY` và `DESIGN_GEN`).
 - **Vị trí code:** `NB04` Cell `18–19`.
 
 ---
@@ -282,7 +314,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 - **Trả lời ăn điểm:**
   - Dùng **Linear Surrogate (`LogisticRegression` 5 đầu 4 lớp trên TF-IDF + `shap.LinearExplainer`)** tính chính xác SHAP toàn cục trên cả `2,224` câu Test chỉ mất vài giây và hiển thị trực quan từ khóa trên Web App `< 1 ms`.
   - Để chứng minh lời giải thích khớp sát với mô hình chính **Frozen PhoBERT + 6-View ML Stacking**, nhóm làm **2 bước kiểm chứng chéo trong `NB05`**:
-    1. **Đo độ trung thành (Fidelity — Cell `04`):** So sánh trực tiếp dự đoán của 5 đầu LR tuyến tính với gói Stacking trên tập Test → độ đồng thuận từng khía cạnh đạt **`87.88%`** (**`54.81%`** khớp tuyệt đối cả 5/5 khía cạnh!).
+    1. **Đo độ trung thành (Fidelity — Cell `04`):** So sánh trực tiếp dự đoán của 5 đầu LR tuyến tính với gói Stacking v4.4 🎯 trên tập Test → độ đồng thuận từng khía cạnh đạt **`86.47%`** (**`50.45%`** khớp tuyệt đối cả 5/5 khía cạnh!).
     2. **Token-level Occlusion XAI trực tiếp trên gói Frozen PhoBERT + ML Stacking (Cell `09`):** Che lần lượt từng từ bằng `[UNK]` ngay trên `predict_phobert_ml_probs` rồi đo độ sụt xác suất $P(\text{absa}_j = \text{Negative})$.
 - **Vị trí code:** `NB05` Cell `04`–`09`.
 
@@ -293,7 +325,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 
 #### Câu 21: 5 cụm Actionable Insights được gom và trích xuất từ khóa bằng thuật toán gì? Sao không dùng K-Means gom cụm văn bản cho nhanh?
 - **Trả lời ăn điểm:**
-  - **Không dùng K-Means mù** vì K-Means gom theo từ vựng dễ tạo các cụm lẫn lộn khó hành động; trong khi mô hình True ABSA 5×4 đã phân loại chính xác từng câu chê vào đúng 5 nhóm khía cạnh nghiệp vụ (`Hiệu năng: 799`, `Thiết kế/Tổng quan: 394`, `Pin & Sạc: 391`, `Màn hình & Camera: 269`, `Giá & Hậu mãi: 232`), bao phủ **100%** số review tiêu cực trên tập Test (có lệnh `assert` kiểm chứng!).
+  - **Không dùng K-Means mù** vì K-Means gom theo từ vựng dễ tạo các cụm lẫn lộn khó hành động; trong khi mô hình True ABSA 5×4 (v4.4 🎯) đã phân loại chính xác từng câu chê vào đúng 5 nhóm khía cạnh nghiệp vụ (`Hiệu năng: 818`, `Thiết kế/Tổng quan: 408`, `Pin & Sạc: 392`, `Màn hình & Camera: 277`, `Giá & Hậu mãi: 236` — tổng `2,131` lượt đề cập tiêu cực trên `1,198` review duy nhất), bao phủ **100%** số review tiêu cực trên tập Test (có lệnh `assert` kiểm chứng!).
   - **Trích xuất từ khóa đặc trưng (`NB05` Cell `12`):** Dùng **Log-odds có làm mịn Laplace ($\alpha = 0.5$) nhân trọng số $\log(1 + \text{DF})$** trên `unigram + bigram (1, 2)` với ngưỡng xuất hiện tối thiểu `min_doc_freq = 5` review, lọc bỏ `VN_STOP` (từ chung, tên hãng như `samsung`, `oppo`, từ chửi chung chung như `thất_vọng`, `tệ`), sau đó qua hàm `assign_unique_cluster_keywords` để **mỗi từ chỉ thuộc duy nhất 1 cụm đặc trưng nhất** và loại unigram thừa nếu đã có bigram chứa nó. Nhờ vậy mỗi cụm hiện ra đúng từ khóa bệnh lý (`đơ, tắt nguồn, treo` cho Hiệu năng; `lỗi sạc, pin hao, tụt` cho Pin; `mờ, lỗi camera, sọc, ám` cho Màn hình/Camera).
 - **Vị trí code:** `NB05` Cell `11`–`13`.
 
@@ -325,7 +357,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
   3. **Chống Path Traversal:** Khi chọn `sample_name` hoặc tải `download/{file_id}`, chặn tuyệt đối `/`, `\`, `..`, kiểm tra `candidate.parent == root` và ép `file_id` khớp regex 32 ký tự hex `^[0-9a-f]{32}$`.
   4. **Chống Excel Formula Injection (CSV/XLSX Injection):** Mọi ô chuỗi bắt đầu bằng `=`, `+`, `-`, `@`, `\t`, `\r` (ví dụ khách cố tình bình luận `=HYPERLINK(...)` hay `=CMD|...`) được `sanitize_excel_dataframe()` tự chèn tiền tố dấu nháy đơn `'` trước khi xuất `.xlsx`.
   5. **Không bao giờ ghi PII thô xuống ổ đĩa:** Endpoint `/api/feedback` chạy lại `clean_text()` phía server trước khi ghi dòng JSONL (dù phía client có gửi nhầm chuỗi chưa làm sạch).
-- **Vị trí code:** `src/excel_ingestion.py` dòng 86–95, 486–494; `webapp/backend/app/main.py` dòng 134–266; kiểm thử tự động trong `webapp/backend/tests/test_webapp.py` (`8/8 PASS`) và `tests/` (`46/46 PASS`).
+- **Vị trí code:** `src/excel_ingestion.py` dòng 86–95, 486–494; `webapp/backend/app/main.py`; kiểm thử tự động trong `webapp/backend/tests/test_webapp.py` (`15/15 PASS`) và `tests/` (`75/75 PASS`, tổng **`90/90 PASS`**).
 
 ---
 
@@ -385,33 +417,33 @@ Nếu trong lúc hỏi đáp, giảng viên yêu cầu *"Em mở code chỗ X l�
 | **7 bước làm sạch + PII + Teencode** | `NB01` Cell `14` & `src/text_cleaner.py` dòng `253–334` | 1. Chặn `None/NaN/pd.NA` → `''`.<br>2. Chuẩn hóa Unicode `NFC`, xóa ký tự ẩn `\ufe0f/\u200d`, sửa `₫` dính chữ thành `đ`, chuẩn hóa dấu ngoặc.<br>3. Map emoji lặp/đơn qua `_EMOJI_MAP`, xóa icon không hỗ trợ tránh `<unk>`.<br>4. Ẩn danh theo thứ tự: URL → Email (chỉ chạy nếu có `'@'` tránh ReDoS) → Bare domain → Mã đơn → SĐT → Tên người (`_mask_person` có kiểm tra ngữ cảnh tránh che nhầm địa chỉ/tên hãng).<br>5. Đổi `kkk/haha` → `cười`, rút gọn nguyên âm tách riêng `u`/`ư`, rút phụ âm giữ whitelist `_DOUBLE_LETTER_WORDS`.<br>6. Chuẩn hóa teencode (`cam`, đơn chữ `k/m/v/r/j/z`, đa chữ `_TEENCODE_DICT`) có kiểm tra số đứng trước (`max(0, start-16)` $O(1)$).<br>7. Đổi `_PHONE_` → `[PHONE]` và xử lý `lowercase` nếu được yêu cầu. |
 | **Chống Data Leakage & Near-Dup + SHA-256** | `NB01` Cell `19, 21, 23, 29` | • **Cell 19:** Tạo `_norm_key`, `groupby('_norm_key')[lbl_cols].transform('nunique').max(axis=1)` → giữ dòng có `grp_tr == 1` (loại sạch nhóm mâu thuẫn nhãn), rồi `drop_duplicates(keep='first')`.<br>• **Cell 21:** `df_train = df_train[~df_train['sentence_clean'].isin(s_dev | s_test)]` đảm bảo 0 câu trùng chéo.<br>• **Cell 23:** Gọi `dedup_remove_train_neardup(..., threshold=0.90, min_words=5)` tính cosine trên TF-IDF `char_wb (3..5)`, loại 5 câu trùng thật và giữ 7 câu trong `NEARDUP_KEEP_IDS`.<br>• **Cell 29:** Tính `_fp = hashlib.sha256(...)[:16]` và `assert len(df_train) == 7762 and _fp == 'ad1b0833a88851e2'` trước khi lưu `*_clean.csv`. |
 
-### 5.2. Áp dụng Mô hình Baseline & Frozen PhoBERT + 6-View ML Stacking (`NB03`, `NB04`, `src/modeling.py`)
+### 5.2. Áp dụng Mô hình Baseline & Clause-Aware Aspect Pooling + Dual-Mode ML Stacking (`NB03`, `NB04`, `NB07`, `NB08`, `src/aspect_features.py`, `src/modeling.py`)
 
 | Thầy hỏi về... | Mở đúng file & vị trí | Từng dòng làm gì (đọc thuộc ý chính) |
 | :--- | :--- | :--- |
 | **Chia Dev 3 phần** | `NB03` Cell `08` & `src/modeling.py` | 1. `_build_safe_strata` tạo nhãn ghép `sentiment + '_' + aspect_group` (tự gộp các nhóm hiếm `< min_count` về `sentiment` để `train_test_split` không lỗi).<br>2. Lần 1 cắt 250 mẫu ra `df_eyeball`.<br>3. Lần 2 cắt 300 mẫu từ phần còn lại ra `df_calib`, phần dư (`560`) là `df_val`. |
 | **Train Baseline 5×4 (TF-IDF + ML)** | `NB03` Cell `18` & Cell `52` | 1. Cell `18`: Khai báo `tfidf_params` (`ngram_range=(1,2)`, `max_features=15000`, `sublinear_tf=True`, regex giữ `[PHONE]` & 1 ký tự).<br>2. Cell `52`: Lặp qua 2 họ `LogisticRegression` và `LinearSVC`, với mỗi `C ∈ [0.5, 1.0, 2.0]` chạy `cross_val_predict` 5-fold đặt `TfidfVectorizer` bên trong `Pipeline` cho từng đầu `j=0..4`.<br>3. Ghép 5 cột dự đoán `np.column_stack(cv_preds)` chấm `compute_absa_metrics`, chọn `best_c`, fit trên Train, chấm `Val Dev` để chọn họ thắng (`LogisticRegression C=2.0` ở v4.3). |
 | **Frozen PhoBERT Extractor & Khởi tạo PII** | `NB04` Cell `06–07` & `src/modeling.py` | 1. `FrozenPhoBertExtractor`: Nạp `vinai/phobert-base-v2` với `add_pooling_layer=False`, khóa cứng `p.requires_grad = False` (`0` trainable params).<br>2. `init_semantic_pii_embeddings()`: Thêm 5 special token PII vào tokenizer → `resize_token_embeddings` → gán vector tĩnh bằng trung bình embedding tiếng Việt tương ứng (`"số điện_thoại"`, `"mã đơn_hàng"`...).<br>3. `extract()`: Chạy 1 pass `torch.inference_mode()` trích 4 góc nhìn (`mean_last1`, `max_last1`, `mean_last4`, `cls_last1`), ghép `mean_max` (1,536d, L2-normalized). |
-| **Rich Hybrid Features & 6-View OOF Stacking** | `NB04` Cell `08–15` & `src/modeling.py` | 1. `extract_domain_features` tạo 30 đặc trưng miền (độ dài, phủ định, từ chuyển ý, 5 từ điển khía cạnh & xung đột); `build_hybrid_features` ghép `mean_max` (1,536d × 1.2) + Word TF-IDF 20k + Char-WB 30k (× 0.8) + Domain 30 (× 0.4).<br>2. Tính 5-fold Stratified OOF hoàn toàn trong `df_train` cho 6 góc nhìn Level-1 (Hybrid LogReg `C=1.0`, Hybrid LinearSVC `C=0.2`, 2-Stage Hierarchical, Hybrid LightGBM, Pure Semantic, Pure Lexical).<br>3. Train Level-2 Cross-Aspect Meta `LogisticRegression(C=0.1, power=0.25)` trên 120 chiều log-odds → thắng tuyệt đối trên `df_val` (`0.7847`, `4cls = 0.7239`). |
-| **Hiệu chuẩn 1 tầng & Ngưỡng `0.4579`** | `NB04` Cell `16–18` & `src/modeling.py` | 1. Chạy `predict_phobert_ml_probs(..., apply_calibration=False)` lấy log-odds thô trên 300 câu `df_calib`.<br>2. `ABSATemperatureScaler().fit()`: Vòng lặp `j=0..4`, dùng `L-BFGS-B` tìm $T_j$ cực tiểu hóa NLL từng đầu (`T = [1.2612, 1.0571, 0.9904, 1.0693, 0.8562]`).<br>3. `tune_absa_calib_threshold()`: Lấy phân vị 15% của `min_conf` trên `df_calib` → `review_conf_threshold = 0.4579`, lưu vào `calibration.json`. |
-| **Hậu kiểm ECE & Khiếu nại ngầm Test** | `NB04` Cell `19–21` | 1. Chia 10 bin đều `[0, 1]` tính Top-Label `ECE = 0.0106–0.0404` (`BATTERY = 0.0106`).<br>2. Chấm `Test ABSA Macro-F1 = 0.7748` (`+0.0287` vs Baseline, 95% CI `[+0.0201, +0.0368]`, thắng 5/5 khía cạnh).<br>3. Gọi `classify_silent_complaint_levels` trên 1,397 câu `n_star >= 4` → Macro F1 `0.7110`, mức Cao F1 `0.6957` (`+4.90%` vs Baseline `0.6467`). |
+| **Clause-Aware Aspect Pooling & Dual-Mode Stacking** | `src/aspect_features.py`, `NB04`, `NB07` | 1. `split_clauses()` tách theo dấu câu & liên từ đối lập (`nhưng`, `tuy nhiên`...); `assign_clause_aspects()` khớp 5 khía cạnh qua `LEXICONS_SEG`/`LEXICONS_RAW`.<br>2. `extract_aspect_pooled()` chạy 1 pass đóng băng (`requires_grad=False`) trên `vinai/phobert-base-v2` và `BAAI/bge-m3`, pool token theo khía cạnh → sinh `pho_aspect` (Val `0.7788`) và `bge_aspect` (Val `0.7933`).<br>3. 5-fold Stratified OOF trong `df_train` → Level-2 Cross-Aspect Meta `LogisticRegression(C=0.1, power=0.25)` cho **⚡ Nhanh** (7-View, Val `0.7921`) và **🎯 Chính xác** (8-View, Val `0.7960`). |
+| **Hiệu chuẩn 1 tầng & Ngưỡng `0.4428` / `0.4404`** | `NB04` & `src/modeling.py` | 1. Chạy `predict_phobert_ml_probs(..., apply_calibration=False)` lấy log-odds thô trên 300 câu `df_calib`.<br>2. `ABSATemperatureScaler().fit()` tìm $T_0..T_4$ cho 🎯 (`[1.2520, 1.0987, 1.0282, 1.0657, 0.9864]`) và ⚡ (`[1.2505, 1.1066, 1.0004, 1.0668, 0.9166]`).<br>3. `tune_absa_calib_threshold()` cắt phân vị 15% trên `df_calib` → `calibration_accurate.json` (`0.4428`) và `calibration.json` (`0.4404`). |
+| **Hậu kiểm ECE & Sealed Test v4.4** | `NB04` & `models/model_metadata.json` | 1. Top-Label `ECE = 0.0080–0.0415` (🎯) / `0.0127–0.0396` (⚡).<br>2. Sealed Test (`N=2,224`): 🎯 **`0.7942`** (`+0.0193` vs v4.3 `0.7748`, CI `[+0.0125, +0.0257]`, thắng 5/5 khía cạnh) · ⚡ **`0.7914`** (`Val→Test gap = 0.0007`).<br>3. `classify_silent_complaint_levels` trên 1,397 câu 4–5★ → ⚡ Macro `0.7257` / Cao `0.7032`; 🎯 Macro `0.7098` / Cao `0.6902`. |
 
 ### 5.3. Giải thích XAI, Excel bẩn, Thực nghiệm & Web App (`NB05`, `NB06`, `R00`, `webapp/`)
 
 | Thầy hỏi về... | Mở đúng file & vị trí | Từng dòng làm gì (đọc thuộc ý chính) |
 | :--- | :--- | :--- |
-| **SHAP Toàn cục & Fidelity** | `NB05` Cell `04` | 1. Nạp `tfidf_vectorizer.pkl`, biến đổi Train và toàn bộ `2,224` câu Test.<br>2. Lấy mẫu nền `bg_tr = shap.sample(X_tr, 100)`.<br>3. Train 5 đầu `LogisticRegression` 4 lớp, tạo `shap.LinearExplainer`, tính theo batch 256 câu, chỉ cộng giá trị SHAP lớp `NEG_IDX=1` tại các từ thực sự xuất hiện trong câu (`pres_b`).<br>4. Đo Fidelity: `(lr_pred_mat == pho_pred_mat).mean()` → **`87.88%`** (`54.81%` khớp 5/5). |
-| **Occlusion XAI trực tiếp trên Frozen PhoBERT + ML** | `NB05` Cell `09` | 1. Tách câu thành từng từ `words = sentence_seg.split()`.<br>2. Tạo bản sao câu gốc + $L$ biến thể lần lượt thay từ thứ $i$ bằng `[UNK]`.<br>3. Chạy 1 batch qua `FrozenPhoBertExtractor` + `predict_phobert_ml_probs`, tính độ sụt `base_p - probs[i+1]`: từ nào che đi làm xác suất `Negative` rớt sâu nhất chính là từ quan trọng nhất. |
-| **Trích xuất từ khóa 5 cụm Insights** | `NB05` Cell `12` | 1. `CountVectorizer(ngram_range=(1,2), binary=True)` đếm số review chứa từng từ (Document Frequency) trong cụm `sub_df` và phần còn lại `rest_df`.<br>2. Tính `lo = log(sub_p) - log(rest_p)` và nhân `log1p(sub_df)` để ưu tiên từ vừa đặc trưng vừa xuất hiện nhiều (`>= 5` review).<br>3. Lọc `VN_STOP` và chạy `assign_unique_cluster_keywords` để mỗi từ chỉ thuộc 1 cụm duy nhất; chọn 2 câu ví dụ tự tin cao nhất không trùng nhau giữa các cụm. |
-| **Dynamic CPU Router & Xuất Excel an toàn** | `NB06` Cell `28–31` & `webapp/backend/app/engine.py` | 1. `read_any_file` (Magic Bytes) → `pick_best_sheet` → `detect_header_row` → `build_clean_table` (unmerge đúng `merged_ranges`) → `mask_tabular_pii` → `segment_words`.<br>2. Chạy đo thử `probe` 8 dòng đầu qua Frozen PhoBERT + 6-View Stacking (`118.2 ms/câu`), tính `est_total = sec_per_row * n_rows`. Nếu `<= 60s` thì chạy tiếp từ dòng 8 đến hết theo batch 32 (tái dùng kết quả 8 dòng đầu!); nếu `> 60s` fallback Baseline TF-IDF.<br>3. Gọi `build_absa_postprocess` gắn đủ 11 cột dự đoán → qua `sanitize_excel_dataframe` chống Formula Injection → xuất `.xlsx`. |
-| **Tổng hợp 10 thực nghiệm `E01–E10` & Đối chiếu v4.3** | `experiments/R00_tong_hop_thuc_nghiem.ipynb` Cell `01, 11, 12, 13` | 1. Cell `01`: Đọc tự động `73` runs từ `reports/experiments_log.csv` và thống kê số run + `best_dev_f1` theo từng nhóm `E01..E10`.<br>2. Cell `03, 05, 07, 09`: Bảng đối chiếu 4 mảng thực nghiệm của 4 thành viên.<br>3. Cell `11`: Vẽ biểu đồ tổng hợp 4 khung `reports/figures/r00_experiments_summary.png`.<br>4. Cell `12–13`: Bảng chốt cấu hình thắng và đối chiếu rõ sang kết quả `v4.3` (`0.7748`). |
-| **API dự đoán 1 câu trên Web App** | `webapp/backend/app/engine.py` & `main.py` | 1. `main.py` kiểm tra Pydantic (`text` 1..5000 ký tự, `star_rating` `1..5` hoặc `None`).<br>2. `engine.predict_one()` gọi `clean_text` → `segment_words` → `check_no_content` → suy diễn Frozen PhoBERT + 6-View Stacking (hoặc Baseline nếu bật `force_fallback`) → `build_absa_postprocess` → `_compute_shap_tokens` (`lr.coef_[2] - lr.coef_[0]`).<br>3. Trả JSON chuẩn RFC 8259 (0 `NaN`) ra React hiển thị ma trận 5×4. |
+| **SHAP Toàn cục & Fidelity** | `NB05` Cell `04` | 1. Nạp `tfidf_vectorizer.pkl`, biến đổi Train và toàn bộ `2,224` câu Test.<br>2. Lấy mẫu nền `bg_tr = shap.sample(X_tr, 100)`.<br>3. Train 5 đầu `LogisticRegression` 4 lớp, tạo `shap.LinearExplainer`, tính theo batch 256 câu, chỉ cộng giá trị SHAP lớp `NEG_IDX=1` tại các từ thực sự xuất hiện trong câu (`pres_b`).<br>4. Đo Fidelity: `(lr_pred_mat == pho_pred_mat).mean()` → **`86.47%`** (`50.45%` khớp 5/5 với v4.4 🎯). |
+| **Occlusion XAI trực tiếp trên gói v4.4** | `NB05` Cell `09` | 1. Tách câu thành từng từ `words = sentence_seg.split()`.<br>2. Tạo bản sao câu gốc + $L$ biến thể lần lượt thay từ thứ $i$ bằng `[UNK]`.<br>3. Chạy 1 batch qua `FrozenPhoBertExtractor` + `predict_phobert_ml_probs`, tính độ sụt `base_p - probs[i+1]`: từ nào che đi làm xác suất `Negative` rớt sâu nhất chính là từ quan trọng nhất. |
+| **Trích xuất từ khóa 5 cụm Insights** | `NB05` Cell `12` | 1. `CountVectorizer(ngram_range=(1,2), binary=True)` đếm số review chứa từng từ (Document Frequency) trong cụm `sub_df` và phần còn lại `rest_df`.<br>2. Tính `lo = log(sub_p) - log(rest_p)` và nhân `log1p(sub_df)` để ưu tiên từ vừa đặc trưng vừa xuất hiện nhiều (`>= 5` review).<br>3. Lọc `VN_STOP` và chạy `assign_unique_cluster_keywords` để mỗi từ chỉ thuộc 1 cụm duy nhất; phủ 100% của `1,198` review tiêu cực (`2,131` lượt). |
+| **Dynamic CPU Router & Xuất Excel an toàn** | `NB06` & `webapp/backend/app/engine.py` | 1. `read_any_file` (Magic Bytes) → `pick_best_sheet` → `detect_header_row` → `build_clean_table` → `mask_tabular_pii` → `segment_words`.<br>2. Chế độ **⚡ Nhanh**: đo thử `probe` 8 dòng đầu (~`180.9 ms/câu`), nếu `≤ 60s` chạy toàn lô, vượt 60s tự fallback Baseline. Chế độ **🎯 Chính xác**: chặn an toàn trước khi nạp model nếu `> 300` dòng (HTTP `400`).<br>3. Gọi `build_absa_postprocess` → `sanitize_excel_dataframe` chống Formula Injection → xuất `.xlsx`. |
+| **Tổng hợp 10 thực nghiệm `E01–E10` & Đối chiếu v4.4** | `experiments/R00_tong_hop_thuc_nghiem.ipynb` | 1. Đọc tự động `73` runs từ `reports/experiments_log.csv` và thống kê theo `E01..E10`.<br>2. Vẽ biểu đồ tổng hợp 4 khung `reports/figures/r00_experiments_summary.png`.<br>3. Đối chiếu trực tiếp sang kết quả `v4.4` (`🎯 0.7942` / `⚡ 0.7914`). |
+| **API Dual-Mode trên Web App** | `webapp/backend/app/engine.py` & `main.py` | 1. `main.py` kiểm tra Pydantic (`mode: 'fast'|'accurate'`, `text` 1..5000 ký tự, `star_rating` `1..5` hoặc `None`).<br>2. `engine.predict_one()` gọi `clean_text` → `segment_words` → `check_no_content` → suy diễn `fast` (preload) hoặc `accurate` (`get_accurate_bundle()` lazy-load double-checked lock) → `build_absa_postprocess` → `_compute_shap_tokens`.<br>3. Trả JSON chuẩn RFC 8259 (0 `NaN`) ra React hiển thị ma trận 5×4. |
 
 ---
 
 ## PHẦN 6. CHECKLIST 60 GIÂY TRƯỚC KHI VÀO PHÒNG BẢO VỆ
 
-- [ ] Đã kiểm tra server chạy tốt tại `http://127.0.0.1:8000` và hiện chấm xanh `FrozenPhoBERT_ML_Ensemble ONLINE`.
-- [ ] Đã mở sẵn VS Code (hoặc Jupyter) ở thư mục `d:\E-commerce` để nếu thầy hỏi code có thể nhảy ngay tới `src/text_cleaner.py`, `src/modeling.py` (`FrozenPhoBertExtractor` có `requires_grad = False`), `NB01`, `NB04`, `NB05`, `NB06`, và `experiments/R00_tong_hop_thuc_nghiem.ipynb`.
-- [ ] Đã thuộc 4 con số đinh `v4.3`: **ABSA Macro-F1 = `0.7748` (`+0.0287` vs Baseline, CI 95% `[+0.0201, +0.0368]`, vượt cả 5/5 khía cạnh)** · **Hiệu chuẩn 1 tầng `τ = 0.4579` (`ECE 0.0106–0.0404`, Precision bắt lỗi `82.64%`)** · **Khiếu nại ngầm Cao F1 = `0.6957` (`+4.90%` vs Baseline, Macro `0.7110`)** · **Excel bẩn `10/10` PASS · CPU `118 ms/câu`** (và **SHAP Fidelity `87.88%`**, **6-View Cross-Aspect Level-2 OOF Stacking**).
+- [ ] Đã kiểm tra server chạy tốt tại `http://127.0.0.1:8000` và hiện chấm xanh `v4.4 ⚡ Nhanh ONLINE` cùng thanh chọn chế độ `⚡ Nhanh / 🎯 Chính xác`.
+- [ ] Đã mở sẵn VS Code (hoặc Jupyter) ở thư mục `d:\E-commerce` để nếu thầy hỏi code có thể nhảy ngay tới `src/aspect_features.py`, `src/modeling.py` (`requires_grad = False`), `NB04`, `NB07`, `NB08`, `NB05`, `NB06`, và `experiments/R00_tong_hop_thuc_nghiem.ipynb`.
+- [ ] Đã thuộc 4 con số đinh `v4.4`: **🎯 Chính xác ABSA Macro-F1 = `0.7942` (`+0.0193` vs v4.3 `0.7748`, CI `[+0.0125, +0.0257]`; `+0.0480` vs Baseline, thắng 5/5 khía cạnh, Mean 4-cls `0.7316`, Val–Test gap `0.0018`)** · **⚡ Nhanh = `0.7914` (`180.9 ms/câu`, `1,033 MB RAM`, Khiếu nại ngầm Cao `0.7032`)** · **Cổng Val G0–G4 (G1 Cleanlab `-0.0040` LOẠI, G3a BGE global `-0.0033` LOẠI, G2 `+0.0074` & G3b `+0.0039` GIỮ)** · **Excel bẩn `10/10` PASS · `90/90` pytest PASS** (SHAP Fidelity `86.47%`).
 - [ ] Tự tin giữ phong thái: không cần nói nhanh quá — demo tới đâu chỉ tay vào đúng con số trên màn hình tới đó!
