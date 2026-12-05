@@ -1,87 +1,365 @@
 {
-  "version": "v4.3_frozen_phobert_6view_stacking_5x4",
-  "paradigm": "Frozen vinai/phobert-base-v2 (mean+max, 0 fine-tune) + Word/Char/Domain Hybrid + 6-View Cross-Aspect Level-2 OOF Stacking",
+  "version": "v4.4_aspect_aware_dual_mode_stacking_5x4",
+  "paradigm": "Frozen vinai/phobert-base-v2 + Frozen BAAI/bge-m3 (0 fine-tune) + Clause-Aware Aspect Pooling + Cross-Aspect Level-2 OOF Stacking",
   "dataset": "UIT-ViSFD E-Commerce (7762 train / 250 eyeball / 300 calib / 560 val / 2224 test)",
   "max_len": 128,
   "calibration": {
     "temps": [
-      1.261188,
-      1.057059,
-      0.990411,
-      1.069297,
-      0.856219
+      1.251981,
+      1.098664,
+      1.02817,
+      1.065681,
+      0.986388
     ],
     "review_budget": 0.15,
-    "review_conf_threshold": 0.4579,
-    "calib_budget_precision": 0.8444,
-    "calib_budget_error_recall": 0.2171
+    "review_conf_threshold": 0.4428,
+    "calib_budget_precision": 0.7778,
+    "calib_budget_error_recall": 0.2059
   },
   "needs_review_test": {
     "review_budget": 0.15,
-    "review_conf_threshold": 0.4579,
-    "test_flag_rate": 0.1839,
-    "test_error_rate": 0.5652,
-    "test_precision": 0.8264,
-    "test_error_recall": 0.2689
+    "review_conf_threshold": 0.4428,
+    "test_flag_rate": 0.1308,
+    "test_error_rate": 0.5351,
+    "test_precision": 0.7904,
+    "test_error_recall": 0.1933
   },
-  "note_seed": "Paired bootstrap CI phan anh dao dong mau test (1 seed = 42); PhoBERT dong bang 100% chi trich xuat dac trung; Level-2 Stacking hoc tren 5-fold OOF Train.",
+  "note_seed": "Paired bootstrap CI phan anh dao dong mau test (1 seed = 42); 100% Frozen Feature Extractors (0 fine-tune, 0 API ngoai); moi quyet dinh qua Gate tren df_val truoc khi mo Test 1 lan.",
   "phobert_absa_v4": {
-    "backbone": "vinai/phobert-base-v2 (Frozen Feature Extractor: mean_last1 + max_last1)",
-    "classifier": "6-View Cross-Aspect Level-2 OOF Stacking (LogReg + LinearSVC + 2-Stage + LightGBM + Sem + Lex -> Logit Meta C=0.1, power=0.25)",
-    "pooling": "mean_max",
+    "backbone": "vinai/phobert-base-v2 + BAAI/bge-m3 (100% Frozen Feature Extractors + Clause-Aware Aspect Pooling)",
+    "classifier": "8-View Cross-Aspect Level-2 OOF Stacking (6 v4.3 Views + PhoBERT Clause-Aspect + BGE-M3 Clause-Aspect -> Logit Meta C=0.1, power=0.25)",
+    "pooling": "mean_max + clause_aspect",
     "emb_weight": 1.2,
     "char_weight": 0.8,
     "domain_weight": 0.4,
-    "absa_micro_f1": 0.7776,
-    "absa_macro_f1": 0.7748,
-    "mean_4cls_macro_f1": 0.7097,
+    "absa_micro_f1": 0.7956,
+    "absa_macro_f1": 0.7942,
+    "mean_4cls_macro_f1": 0.7316,
     "per_aspect_4cls_f1": [
-      0.6913,
-      0.7352,
-      0.7292,
-      0.7677,
-      0.625
+      0.7158,
+      0.7506,
+      0.7719,
+      0.7816,
+      0.6383
     ],
-    "polarity_given_detected_macro_f1": 0.7752,
+    "polarity_given_detected_macro_f1": 0.793,
     "majority_4cls_macro_f1": 0.1693,
     "all1_presence_macro_f1": 0.6789,
-    "conflict_absa_macro_f1": 0.6506,
-    "conflict_with_neg_absa_macro_f1": 0.6259,
+    "conflict_absa_macro_f1": 0.6733,
+    "conflict_with_neg_absa_macro_f1": 0.6526,
     "paired_bootstrap_ci_vs_baseline": {
       "metric": "absa_macro_f1",
       "n_boot": 1000,
-      "a_mean": 0.7748,
+      "a_mean": 0.7941,
       "a_ci95": [
-        0.7642,
-        0.7859
+        0.7833,
+        0.8049
       ],
       "b_mean": 0.7461,
       "b_ci95": [
         0.7349,
         0.7571
       ],
-      "diff_mean": 0.0287,
+      "diff_mean": 0.048,
       "diff_ci95": [
-        0.0201,
-        0.0368
+        0.0387,
+        0.0571
+      ]
+    },
+    "paired_bootstrap_ci_vs_v43": {
+      "metric": "absa_macro_f1",
+      "n_boot": 1000,
+      "a_mean": 0.7941,
+      "a_ci95": [
+        0.7833,
+        0.8049
+      ],
+      "b_mean": 0.7748,
+      "b_ci95": [
+        0.7642,
+        0.7859
+      ],
+      "diff_mean": 0.0193,
+      "diff_ci95": [
+        0.0125,
+        0.0257
       ]
     },
     "silent_complaint_dist_test": {
-      "Không": 998,
+      "Không": 989,
       "N/A": 827,
-      "Cao": 201,
-      "Nhẹ": 198
+      "Cao": 207,
+      "Nhẹ": 201
     },
-    "silent_complaint_macro_f1": 0.711,
-    "silent_complaint_high_f1": 0.6957,
+    "silent_complaint_macro_f1": 0.7098,
+    "silent_complaint_high_f1": 0.6902,
     "top_label_ece": {
-      "PERF_FEAT": 0.0404,
-      "SCREEN_CAM": 0.0144,
-      "BATTERY": 0.0106,
-      "PRICE_SER": 0.0212,
-      "DESIGN_GEN": 0.0313
+      "PERF_FEAT": 0.0415,
+      "SCREEN_CAM": 0.0138,
+      "BATTERY": 0.008,
+      "PRICE_SER": 0.0137,
+      "DESIGN_GEN": 0.0094
     },
-    "review_exact_match": 0.4348
+    "review_exact_match": 0.4649
+  },
+  "modes": {
+    "fast": {
+      "bundle": "models/phobert_ml_absa_v4.pkl",
+      "model_name": "FrozenPhoBERT_ML_v44_Fast",
+      "l1_order": [
+        "lr",
+        "svc",
+        "h2",
+        "gbdt",
+        "sem",
+        "lex",
+        "pho_aspect"
+      ],
+      "val_absa_macro_f1": 0.7921,
+      "val_4cls_macro_f1": 0.7338,
+      "absa_micro_f1": 0.7924,
+      "absa_macro_f1": 0.7914,
+      "mean_4cls_macro_f1": 0.7286,
+      "per_aspect_4cls_f1": [
+        0.6963,
+        0.7455,
+        0.78,
+        0.7762,
+        0.6448
+      ],
+      "polarity_given_detected_macro_f1": 0.7935,
+      "majority_4cls_macro_f1": 0.1693,
+      "all1_presence_macro_f1": 0.6789,
+      "review_exact_match": 0.4541,
+      "silent_complaint_macro_f1": 0.7257,
+      "silent_complaint_high_f1": 0.7032,
+      "top_label_ece": {
+        "PERF_FEAT": 0.0396,
+        "SCREEN_CAM": 0.0132,
+        "BATTERY": 0.0127,
+        "PRICE_SER": 0.0134,
+        "DESIGN_GEN": 0.0171
+      },
+      "calibration": {
+        "temps": [
+          1.250506,
+          1.106643,
+          1.000418,
+          1.066818,
+          0.91663
+        ],
+        "review_budget": 0.15,
+        "review_conf_threshold": 0.4404,
+        "calib_budget_precision": 0.8222,
+        "calib_budget_error_recall": 0.2202
+      },
+      "needs_review_test": {
+        "review_budget": 0.15,
+        "review_conf_threshold": 0.4404,
+        "test_flag_rate": 0.1457,
+        "test_error_rate": 0.5459,
+        "test_precision": 0.8117,
+        "test_error_recall": 0.2166
+      },
+      "paired_bootstrap_ci_vs_baseline": {
+        "metric": "absa_macro_f1",
+        "n_boot": 1000,
+        "a_mean": 0.7914,
+        "a_ci95": [
+          0.7807,
+          0.8021
+        ],
+        "b_mean": 0.7461,
+        "b_ci95": [
+          0.7349,
+          0.7571
+        ],
+        "diff_mean": 0.0453,
+        "diff_ci95": [
+          0.0365,
+          0.0547
+        ]
+      },
+      "paired_bootstrap_ci_vs_v43": {
+        "metric": "absa_macro_f1",
+        "n_boot": 1000,
+        "a_mean": 0.7914,
+        "a_ci95": [
+          0.7807,
+          0.8021
+        ],
+        "b_mean": 0.7748,
+        "b_ci95": [
+          0.7642,
+          0.7859
+        ],
+        "diff_mean": 0.0166,
+        "diff_ci95": [
+          0.0106,
+          0.0224
+        ]
+      },
+      "ms_per_row": 180.9,
+      "ram_mb": 1032.8
+    },
+    "accurate": {
+      "bundle": "models/phobert_ml_absa_v44_accurate.pkl",
+      "model_name": "FrozenPhoBERT_BGE_M3_ML_v44_Accurate",
+      "l1_order": [
+        "lr",
+        "svc",
+        "h2",
+        "gbdt",
+        "sem",
+        "lex",
+        "pho_aspect",
+        "bge_aspect"
+      ],
+      "val_absa_macro_f1": 0.796,
+      "val_4cls_macro_f1": 0.7345,
+      "absa_micro_f1": 0.7956,
+      "absa_macro_f1": 0.7942,
+      "mean_4cls_macro_f1": 0.7316,
+      "per_aspect_4cls_f1": [
+        0.7158,
+        0.7506,
+        0.7719,
+        0.7816,
+        0.6383
+      ],
+      "polarity_given_detected_macro_f1": 0.793,
+      "majority_4cls_macro_f1": 0.1693,
+      "all1_presence_macro_f1": 0.6789,
+      "review_exact_match": 0.4649,
+      "silent_complaint_macro_f1": 0.7098,
+      "silent_complaint_high_f1": 0.6902,
+      "top_label_ece": {
+        "PERF_FEAT": 0.0415,
+        "SCREEN_CAM": 0.0138,
+        "BATTERY": 0.008,
+        "PRICE_SER": 0.0137,
+        "DESIGN_GEN": 0.0094
+      },
+      "calibration": {
+        "temps": [
+          1.251981,
+          1.098664,
+          1.02817,
+          1.065681,
+          0.986388
+        ],
+        "review_budget": 0.15,
+        "review_conf_threshold": 0.4428,
+        "calib_budget_precision": 0.7778,
+        "calib_budget_error_recall": 0.2059
+      },
+      "needs_review_test": {
+        "review_budget": 0.15,
+        "review_conf_threshold": 0.4428,
+        "test_flag_rate": 0.1308,
+        "test_error_rate": 0.5351,
+        "test_precision": 0.7904,
+        "test_error_recall": 0.1933
+      },
+      "paired_bootstrap_ci_vs_baseline": {
+        "metric": "absa_macro_f1",
+        "n_boot": 1000,
+        "a_mean": 0.7941,
+        "a_ci95": [
+          0.7833,
+          0.8049
+        ],
+        "b_mean": 0.7461,
+        "b_ci95": [
+          0.7349,
+          0.7571
+        ],
+        "diff_mean": 0.048,
+        "diff_ci95": [
+          0.0387,
+          0.0571
+        ]
+      },
+      "paired_bootstrap_ci_vs_v43": {
+        "metric": "absa_macro_f1",
+        "n_boot": 1000,
+        "a_mean": 0.7941,
+        "a_ci95": [
+          0.7833,
+          0.8049
+        ],
+        "b_mean": 0.7748,
+        "b_ci95": [
+          0.7642,
+          0.7859
+        ],
+        "diff_mean": 0.0193,
+        "diff_ci95": [
+          0.0125,
+          0.0257
+        ]
+      },
+      "ms_per_row": null,
+      "ram_mb": null
+    }
+  },
+  "v44_gates": [
+    {
+      "gate": "G0",
+      "config": "v4.3 orig (6-view)",
+      "val_absa_macro_f1": 0.7847,
+      "delta": 0.0,
+      "kept": true
+    },
+    {
+      "gate": "G1",
+      "config": "cleanlab reviewed (167 rows / 213 edits)",
+      "val_absa_macro_f1": 0.7807,
+      "delta": -0.004,
+      "kept": false
+    },
+    {
+      "gate": "G2",
+      "config": "orig + pho_aspect (7-view Fast)",
+      "val_absa_macro_f1": 0.7921,
+      "delta": 0.0074,
+      "kept": true
+    },
+    {
+      "gate": "G3a",
+      "config": "G2 + bge_sem (global)",
+      "val_absa_macro_f1": 0.7888,
+      "delta": -0.0033,
+      "kept": false
+    },
+    {
+      "gate": "G3b",
+      "config": "G2 + bge_aspect (8-view Accurate)",
+      "val_absa_macro_f1": 0.796,
+      "delta": 0.0039,
+      "kept": true
+    },
+    {
+      "gate": "G4",
+      "config": "aspect-prompt Colab (Q8 skipped: 0.7960 >= 0.7947)",
+      "val_absa_macro_f1": null,
+      "delta": null,
+      "kept": false
+    }
+  ],
+  "label_review": {
+    "n_reviewed": 300,
+    "n_giu": 133,
+    "n_sua": 167,
+    "n_bo": 0,
+    "n_label_changes": 213,
+    "changes_per_aspect": {
+      "PERF_FEAT": 42,
+      "SCREEN_CAM": 21,
+      "BATTERY": 65,
+      "PRICE_SER": 40,
+      "DESIGN_GEN": 45
+    }
   },
   "baseline_absa_v4": {
     "absa_micro_f1": 0.7461,
@@ -102,12 +380,39 @@
   },
   "ml_tournament_val": [
     {
-      "model": "6-View Cross-Aspect L2 Stacking (v4.3)",
-      "feature_set": "150 OOF Logit + Dom",
-      "family": "StackingL2(6-View)",
-      "val_absa_macro_f1": 0.7847,
-      "val_4cls_macro_f1": 0.7239,
-      "val_pol_det_f1": 0.7987,
+      "model": "v4.4 🎯 Chính xác (8-View +Pho+BgeAspect)",
+      "feature_set": "160 OOF Logit + Dom",
+      "family": "StackingL2_v44(Accurate)",
+      "val_absa_macro_f1": 0.796,
+      "val_4cls_macro_f1": 0.7345,
+      "val_pol_det_f1": 0.7997,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "BGE-M3 Clause-Aspect (C=2.0)",
+      "feature_set": "BgeAspect+Mean+ClTF+Dom",
+      "family": "LogisticRegression",
+      "val_absa_macro_f1": 0.7933,
+      "val_4cls_macro_f1": 0.7342,
+      "val_pol_det_f1": 0.8144,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "v4.4 ⚡ Nhanh (7-View +PhoAspect)",
+      "feature_set": "140 OOF Logit + Dom",
+      "family": "StackingL2_v44(Fast)",
+      "val_absa_macro_f1": 0.7921,
+      "val_4cls_macro_f1": 0.7338,
+      "val_pol_det_f1": 0.8071,
+      "train_absa_macro_f1": null
+    },
+    {
+      "model": "PhoBERT Clause-Aspect (C=2.0)",
+      "feature_set": "PhoAspect+Mean+ClTF+Dom",
+      "family": "LogisticRegression",
+      "val_absa_macro_f1": 0.7788,
+      "val_4cls_macro_f1": 0.7097,
+      "val_pol_det_f1": 0.7939,
       "train_absa_macro_f1": null
     },
     {

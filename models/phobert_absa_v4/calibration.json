@@ -1,13 +1,13 @@
 {
   "temps": [
-    1.261188,
-    1.057059,
-    0.990411,
-    1.069297,
-    0.856219
+    1.250506,
+    1.106643,
+    1.000418,
+    1.066818,
+    0.91663
   ],
   "review_budget": 0.15,
-  "review_conf_threshold": 0.4579,
-  "calib_budget_precision": 0.8444,
-  "calib_budget_error_recall": 0.2171
+  "review_conf_threshold": 0.4404,
+  "calib_budget_precision": 0.8222,
+  "calib_budget_error_recall": 0.2202
 }
