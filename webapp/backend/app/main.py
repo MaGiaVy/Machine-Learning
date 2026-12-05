@@ -10,7 +10,7 @@ import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -43,6 +43,7 @@ class PredictRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=5000)
     star_rating: int | None = Field(default=None, ge=1, le=5)
     force_fallback: bool = False
+    mode: Literal["fast", "accurate"] = "fast"
 
     @field_validator("text")
     @classmethod
@@ -90,8 +91,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="VoC-Insight v4.3 API",
-    version="4.3.0",
+    title="VoC-Insight v4.4 API",
+    version="4.4.0",
     lifespan=lifespan,
 )
 
@@ -118,17 +119,22 @@ def health() -> dict[str, Any]:
         "baseline_family": eng.baseline_family,
         "review_conf_threshold": round(eng.review_conf_threshold, 4),
         "temps": eng.temps,
+        "modes": eng.get_modes_status(),
     }
 
 
 @app.post("/api/predict")
 def predict(req: PredictRequest) -> dict[str, Any]:
     eng = engine.get_engine()
-    return eng.predict_one(
-        text=req.text,
-        star_rating=req.star_rating,
-        force_fallback=req.force_fallback,
-    )
+    try:
+        return eng.predict_one(
+            text=req.text,
+            star_rating=req.star_rating,
+            force_fallback=req.force_fallback,
+            mode=req.mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/api/feedback")
@@ -171,7 +177,15 @@ async def analyze_excel(
     file: UploadFile | None = File(default=None),
     sample_name: str | None = Form(default=None),
     force_fallback: bool = Form(default=False),
+    mode: str = Form(default="fast"),
 ) -> dict[str, Any]:
+    if mode not in engine.VALID_MODES:
+        if file is not None:
+            await file.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Chế độ suy diễn không hợp lệ: '{mode}' (chỉ nhận 'fast' hoặc 'accurate').",
+        )
     sample_clean = sample_name.strip() if sample_name else None
     has_file = file is not None and bool(file.filename)
 
@@ -202,7 +216,7 @@ async def analyze_excel(
             raise HTTPException(status_code=404, detail=f"Không tìm thấy file mẫu: {sample_clean}")
         try:
             return await run_in_threadpool(
-                eng.analyze_excel_file, candidate, sample_clean, force_fallback
+                eng.analyze_excel_file, candidate, sample_clean, force_fallback, 60.0, mode
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -237,7 +251,7 @@ async def analyze_excel(
             raise HTTPException(status_code=400, detail="File tải lên bị rỗng.")
         try:
             return await run_in_threadpool(
-                eng.analyze_excel_file, tmp_path, orig_name, force_fallback
+                eng.analyze_excel_file, tmp_path, orig_name, force_fallback, 60.0, mode
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

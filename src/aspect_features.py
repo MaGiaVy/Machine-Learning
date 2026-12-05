@@ -278,24 +278,38 @@ class FrozenEncoder:
         max_len: int = 128,
         lexicons: tuple[tuple[str, ...], ...] = LEXICONS_RAW,
         device: str = 'cpu',
+        cache_dir: str | None = None,
     ):
+        import os
         from transformers import AutoModel, AutoTokenizer
 
         self.model_name = model_name
         self.max_len = int(max_len)
         self.lexicons = lexicons
 
+        # Dùng thư mục cache trên ổ D (nếu có VOC_HF_CACHE hoặc <repo>/.hf_cache) cho model lớn như bge-m3 để không đầy ổ C
+        if cache_dir is None:
+            env_cache = os.environ.get('VOC_HF_CACHE')
+            if env_cache:
+                cache_dir = env_cache
+            elif model_name != 'vinai/phobert-base-v2':
+                repo_cache = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.hf_cache')
+                if os.path.isdir(repo_cache):
+                    cache_dir = repo_cache
+
+        kw_cache = {'cache_dir': cache_dir} if cache_dir else {}
+
         def _load_model(local_only: bool):
             try:
-                return AutoModel.from_pretrained(model_name, add_pooling_layer=False, local_files_only=local_only)
+                return AutoModel.from_pretrained(model_name, add_pooling_layer=False, local_files_only=local_only, **kw_cache)
             except TypeError:
-                return AutoModel.from_pretrained(model_name, local_files_only=local_only)
+                return AutoModel.from_pretrained(model_name, local_files_only=local_only, **kw_cache)
 
         try:
-            self.tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+            self.tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True, **kw_cache)
             self.encoder = _load_model(local_only=True)
         except Exception:
-            self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+            self.tokenizer = AutoTokenizer.from_pretrained(model_name, **kw_cache)
             self.encoder = _load_model(local_only=False)
 
         for p in self.encoder.parameters():

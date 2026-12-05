@@ -66,6 +66,9 @@ MAX_EXPORT_FILES = 40
 PREVIEW_LIMIT = 200
 NEG_IDX_V3 = 0
 POS_IDX_V3 = 2
+ACCURATE_BUNDLE_PATH = MODELS_DIR / "phobert_ml_absa_v44_accurate.pkl"
+ACCURATE_MAX_EXCEL_ROWS = 300
+VALID_MODES = frozenset({"fast", "accurate"})
 
 _ENGINE: VoCEngine | None = None
 _ENGINE_LOCK = threading.Lock()
@@ -109,6 +112,8 @@ class VoCEngine:
 
     def __init__(self) -> None:
         self._infer_lock = threading.Lock()
+        self._accurate_lock = threading.Lock()
+        self._accurate_bundle: dict[str, Any] | None = None
         EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
         self.tfidf = joblib.load(MODELS_DIR / "tfidf_vectorizer.pkl")
@@ -139,9 +144,44 @@ class VoCEngine:
             self.review_conf_threshold = float(self.phobert_bundle["review_conf_threshold"])
             self.temps = [round(float(t), 6) for t in self.phobert_bundle["temps"]]
         else:
-            calib = self.metadata.get("calibration", {})
-            self.review_conf_threshold = float(calib.get("review_conf_threshold", 0.5057))
+            fast_calib = self.metadata.get("modes", {}).get("fast", {}).get("calibration")
+            calib = fast_calib if isinstance(fast_calib, dict) else self.metadata.get("calibration", {})
+            self.review_conf_threshold = float(calib.get("review_conf_threshold", 0.5))
             self.temps = [round(float(t), 6) for t in calib.get("temps", [1.0] * 5)]
+
+    def get_accurate_bundle(self) -> dict[str, Any]:
+        """Lazy-load model Chính xác (v4.4 PhoBERT + BGE-M3) đúng 1 lần dưới khóa thread-safe."""
+        if self._accurate_bundle is not None:
+            return self._accurate_bundle
+        with self._accurate_lock:
+            if self._accurate_bundle is not None:
+                return self._accurate_bundle
+            if not ACCURATE_BUNDLE_PATH.is_file():
+                raise ValueError("Chưa có model Chính xác (v4.4). Vui lòng dùng chế độ Nhanh.")
+            shared_ext = self.phobert_bundle["extractor"] if self.phobert_bundle is not None else None
+            loaded = load_phobert_ml_bundle(str(ACCURATE_BUNDLE_PATH), extractor=shared_ext, warmup=False)
+            if loaded is None:
+                raise ValueError("Chưa có model Chính xác (v4.4). Vui lòng dùng chế độ Nhanh.")
+            self._accurate_bundle = loaded
+            return self._accurate_bundle
+
+    def get_modes_status(self) -> dict[str, Any]:
+        modes_meta = self.metadata.get("modes", {}) if isinstance(self.metadata, dict) else {}
+        fast_ms = modes_meta.get("fast", {}).get("ms_per_row")
+        acc_ms = modes_meta.get("accurate", {}).get("ms_per_row")
+        return {
+            "fast": {
+                "available": self.phobert_bundle is not None,
+                "model": self.active_model,
+                "ms_per_row": fast_ms,
+            },
+            "accurate": {
+                "available": ACCURATE_BUNDLE_PATH.is_file(),
+                "loaded": self._accurate_bundle is not None,
+                "max_excel_rows": ACCURATE_MAX_EXCEL_ROWS,
+                "ms_per_row": acc_ms,
+            },
+        }
 
     @property
     def baseline_family(self) -> str:
@@ -177,27 +217,59 @@ class VoCEngine:
                 pooling=self.phobert_bundle["pooling"],
             )
 
+    def _predict_bundle_batch(
+        self,
+        bundle: dict[str, Any],
+        seg_texts: list[str],
+        clean_texts: list[str],
+        batch_size: int = 32,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        with self._infer_lock:
+            if bundle.get("architecture") == "stacking_v44":
+                return predict_phobert_ml_probs(
+                    bundle,
+                    seg_texts,
+                    batch_size=batch_size,
+                    clean_texts=clean_texts,
+                )
+            emb = bundle["extractor"].extract(
+                seg_texts,
+                batch_size=batch_size,
+                pooling=bundle["pooling"],
+            )
+            return predict_phobert_ml_probs(bundle, seg_texts, precomputed_emb=emb)
+
     def predict_one(
         self,
         text: str,
         star_rating: int | None = None,
         force_fallback: bool = False,
+        mode: str = "fast",
     ) -> dict[str, Any]:
+        if mode not in VALID_MODES:
+            raise ValueError(f"Chế độ suy diễn không hợp lệ: '{mode}' (chỉ nhận 'fast' hoặc 'accurate').")
         t0 = time.perf_counter()
         cleaned = clean_text(text, lowercase=False)
         seg = segment_words(cleaned)
         is_empty = check_no_content(cleaned)
         X_tf = self.tfidf.transform([seg])
 
-        use_phobert = (self.phobert_bundle is not None) and (not force_fallback)
-        if use_phobert:
-            assert self.phobert_bundle is not None
-            model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_Ensemble"))
-            emb = self._extract_frozen_emb_batch([seg], batch_size=1)
-            probs_all, pred_all = predict_phobert_ml_probs(self.phobert_bundle, [seg], precomputed_emb=emb)
+        conf_th = self.review_conf_threshold
+        if not force_fallback and mode == "accurate":
+            bundle = self.get_accurate_bundle()
+            model_used = str(bundle.get("model_name", "FrozenPhoBERT_BGE_M3_ML_v44_Accurate"))
+            probs_all, pred_all = self._predict_bundle_batch(bundle, [seg], [cleaned], batch_size=1)
             probs = probs_all[0]
             pred_absa = pred_all[0]
             aspect_conf = probs.max(axis=-1)
+            conf_th = float(bundle["review_conf_threshold"])
+        elif not force_fallback and self.phobert_bundle is not None:
+            model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_v44_Fast"))
+            probs_all, pred_all = self._predict_bundle_batch(self.phobert_bundle, [seg], [cleaned], batch_size=1)
+            probs = probs_all[0]
+            pred_absa = pred_all[0]
+            aspect_conf = probs.max(axis=-1)
+            conf_th = float(self.phobert_bundle["review_conf_threshold"])
         else:
             model_used = f"Baseline_TFIDF_{self.baseline_family}"
             pred_absa = np.array(
@@ -212,7 +284,7 @@ class VoCEngine:
             aspect_conf=aspect_conf,
             stars=[star_rating] if star_rating is not None else None,
             is_no_content=[is_empty],
-            conf_th=self.review_conf_threshold,
+            conf_th=conf_th,
         )
 
         aspects: list[dict[str, Any]] = []
@@ -228,13 +300,14 @@ class VoCEngine:
                     "label_id": lbl_id,
                     "label_vi": ABSA_STATE_VI[lbl_id],
                     "confidence": round(raw_conf, 4) if raw_conf is not None else None,
-                    "low_confidence": bool(raw_conf is not None and raw_conf < self.review_conf_threshold),
+                    "low_confidence": bool(raw_conf is not None and raw_conf < conf_th),
                     "probs": [round(float(p), 4) for p in probs[j]] if probs is not None else None,
                 }
             )
 
         atr_raw = post["aspects_to_review"][0]
         return {
+            "mode": mode,
             "model_used": model_used,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             "star_rating": star_rating,
@@ -248,7 +321,7 @@ class VoCEngine:
             "needs_review": bool(post["needs_review"][0]),
             "min_aspect_conf": _safe_float(post["min_aspect_conf"][0]),
             "aspects_to_review": atr_raw if atr_raw else None,
-            "review_conf_threshold": round(self.review_conf_threshold, 4),
+            "review_conf_threshold": round(conf_th, 4),
             "aspects": aspects,
             "shap_tokens": self._compute_shap_tokens(X_tf),
         }
@@ -259,7 +332,10 @@ class VoCEngine:
         orig_filename: str,
         force_fallback: bool = False,
         max_wait_sec: float = 60.0,
+        mode: str = "fast",
     ) -> dict[str, Any]:
+        if mode not in VALID_MODES:
+            raise ValueError(f"Chế độ suy diễn không hợp lệ: '{mode}' (chỉ nhận 'fast' hoặc 'accurate').")
         t0 = time.perf_counter()
         try:
             sheets, meta = read_any_file(file_path)
@@ -287,6 +363,12 @@ class VoCEngine:
         df["is_no_content"] = df["sentence_clean"].apply(check_no_content)
 
         n_rows = len(df)
+        if not force_fallback and mode == "accurate" and n_rows > ACCURATE_MAX_EXCEL_ROWS:
+            raise ValueError(
+                f"Chế độ Chính xác chỉ hỗ trợ tối đa {ACCURATE_MAX_EXCEL_ROWS} dòng "
+                f"(file có {n_rows} dòng). Vui lòng dùng chế độ Nhanh hoặc chia nhỏ file."
+            )
+
         if n_rows == 0:
             model_used = (
                 self.active_model
@@ -309,42 +391,53 @@ class VoCEngine:
                 df[col] = pd.Series(dtype=object)
         else:
             seg_texts = df["sentence_seg"].fillna("").astype(str).tolist()
-            use_phobert = False
-            probe_emb: np.ndarray | None = None
-            probe_n = min(8, n_rows)
-
-            if self.phobert_bundle is not None and not force_fallback:
-                t_probe = time.perf_counter()
-                probe_emb = self._extract_frozen_emb_batch(seg_texts[:probe_n], batch_size=probe_n)
-                est_total = ((time.perf_counter() - t_probe) / probe_n) * n_rows
-                if est_total <= max_wait_sec:
-                    use_phobert = True
-
-            if use_phobert:
-                assert self.phobert_bundle is not None and probe_emb is not None
-                model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_Ensemble"))
-                if n_rows > probe_n:
-                    rest_emb = self._extract_frozen_emb_batch(seg_texts[probe_n:], batch_size=32)
-                    all_emb = np.vstack([probe_emb, rest_emb])
-                else:
-                    all_emb = probe_emb
-                probs, pred_absa = predict_phobert_ml_probs(
-                    self.phobert_bundle, seg_texts, precomputed_emb=all_emb
-                )
+            clean_texts = df["sentence_clean"].fillna("").astype(str).tolist()
+            if not force_fallback and mode == "accurate":
+                acc_bundle = self.get_accurate_bundle()
+                model_used = str(acc_bundle.get("model_name", "FrozenPhoBERT_BGE_M3_ML_v44_Accurate"))
+                probs, pred_absa = self._predict_bundle_batch(acc_bundle, seg_texts, clean_texts, batch_size=32)
                 aspect_conf = probs.max(axis=-1)
-                asp_th = self.review_conf_threshold
+                asp_th = float(acc_bundle["review_conf_threshold"])
             else:
-                model_used = f"Baseline_TFIDF_{self.baseline_family}"
-                X_tf = self.tfidf.transform(seg_texts)
-                pred_absa = np.column_stack([m.predict(X_tf) for m in self.base_absa_bundle["models"]])
-                if all(hasattr(m, "predict_proba") for m in self.base_absa_bundle["models"]):
-                    aspect_conf = np.stack(
-                        [m.predict_proba(X_tf).max(axis=-1) for m in self.base_absa_bundle["models"]],
-                        axis=-1,
+                use_phobert = False
+                probe_n = min(8, n_rows)
+                probe_probs: np.ndarray | None = None
+                probe_pred: np.ndarray | None = None
+
+                if self.phobert_bundle is not None and not force_fallback:
+                    t_probe = time.perf_counter()
+                    probe_probs, probe_pred = self._predict_bundle_batch(
+                        self.phobert_bundle, seg_texts[:probe_n], clean_texts[:probe_n], batch_size=probe_n
                     )
-                    asp_th = 0.55
+                    est_total = ((time.perf_counter() - t_probe) / probe_n) * n_rows
+                    if est_total <= max_wait_sec:
+                        use_phobert = True
+
+                if use_phobert:
+                    assert self.phobert_bundle is not None and probe_probs is not None and probe_pred is not None
+                    model_used = str(self.phobert_bundle.get("model_name", "FrozenPhoBERT_ML_v44_Fast"))
+                    if n_rows > probe_n:
+                        rest_probs, rest_pred = self._predict_bundle_batch(
+                            self.phobert_bundle, seg_texts[probe_n:], clean_texts[probe_n:], batch_size=32
+                        )
+                        probs = np.vstack([probe_probs, rest_probs])
+                        pred_absa = np.vstack([probe_pred, rest_pred])
+                    else:
+                        probs, pred_absa = probe_probs, probe_pred
+                    aspect_conf = probs.max(axis=-1)
+                    asp_th = float(self.phobert_bundle["review_conf_threshold"])
                 else:
-                    aspect_conf, asp_th = None, 0.0
+                    model_used = f"Baseline_TFIDF_{self.baseline_family}"
+                    X_tf = self.tfidf.transform(seg_texts)
+                    pred_absa = np.column_stack([m.predict(X_tf) for m in self.base_absa_bundle["models"]])
+                    if all(hasattr(m, "predict_proba") for m in self.base_absa_bundle["models"]):
+                        aspect_conf = np.stack(
+                            [m.predict_proba(X_tf).max(axis=-1) for m in self.base_absa_bundle["models"]],
+                            axis=-1,
+                        )
+                        asp_th = 0.55
+                    else:
+                        aspect_conf, asp_th = None, 0.0
 
             for j, col_vi in enumerate(ASPECT_COL_VI):
                 df[f"pred_absa_{j}"] = pred_absa[:, j]
@@ -390,6 +483,7 @@ class VoCEngine:
             )
 
         return {
+            "mode": mode,
             "file_id": file_id,
             "filename": orig_filename,
             "download_url": f"/api/excel/download/{file_id}",

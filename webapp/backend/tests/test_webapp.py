@@ -27,9 +27,11 @@ def test_health(client: TestClient):
     meta = json.loads((engine.MODELS_DIR / "model_metadata.json").read_text(encoding="utf-8"))
     assert data["status"] == "ok"
     assert data["phobert_available"] is True
-    assert data["active_model"] == "FrozenPhoBERT_ML_Ensemble"
+    expected_fast_name = meta.get("modes", {}).get("fast", {}).get("model_name", "FrozenPhoBERT_ML_v44_Fast")
+    expected_fast_th = meta.get("modes", {}).get("fast", {}).get("calibration", meta["calibration"])["review_conf_threshold"]
+    assert data["active_model"] == expected_fast_name
     assert data["baseline_family"] == meta["baseline_absa_v4"]["family"]
-    assert math.isclose(data["review_conf_threshold"], meta["calibration"]["review_conf_threshold"], abs_tol=1e-4)
+    assert math.isclose(data["review_conf_threshold"], expected_fast_th, abs_tol=1e-4)
     assert isinstance(data["temps"], list) and len(data["temps"]) == 5
 
 
@@ -42,7 +44,7 @@ def test_predict_silent_complaint_pii_and_shap(client: TestClient):
     assert res.status_code == 200
     data = res.json()
 
-    assert data["model_used"] == "FrozenPhoBERT_ML_Ensemble"
+    assert data["model_used"] == "FrozenPhoBERT_ML_v44_Fast"
     assert "0901234567" not in data["cleaned_text"]
     assert "[PHONE]" in data["cleaned_text"]
     assert data["star_rating"] == 5
@@ -233,3 +235,94 @@ def test_insights_and_figures(client: TestClient):
     fig_res = client.get("/api/figures/shap_top_negative_words.png")
     assert fig_res.status_code == 200
     assert fig_res.headers["content-type"].startswith("image/png")
+
+
+def test_predict_invalid_mode_422(client: TestClient):
+    res = client.post("/api/predict", json={"text": "Pin trâu máy mượt", "mode": "turbo"})
+    assert res.status_code == 422
+
+
+def test_predict_accurate_unavailable_400(client: TestClient, monkeypatch, tmp_path: Path):
+    eng = engine.get_engine()
+    monkeypatch.setattr(engine, "ACCURATE_BUNDLE_PATH", tmp_path / "missing_accurate.pkl")
+    monkeypatch.setattr(eng, "_accurate_bundle", None)
+    res = client.post("/api/predict", json={"text": "Pin trâu máy mượt", "mode": "accurate"})
+    assert res.status_code == 400
+    assert "Chính xác" in res.json()["detail"]
+
+
+def test_excel_accurate_row_cap_400(client: TestClient, monkeypatch, tmp_path: Path):
+    eng = engine.get_engine()
+    load_calls = {"n": 0}
+
+    def _boom():
+        load_calls["n"] += 1
+        raise AssertionError("Không được nạp model Chính xác khi vượt 300 dòng")
+
+    monkeypatch.setattr(eng, "get_accurate_bundle", _boom)
+    rows = ["Nhận xét,Số sao"] + [f"Pin ổn màn hình đẹp dòng {i},5" for i in range(301)]
+    csv_bytes = ("\n".join(rows) + "\n").encode("utf-8")
+    res = client.post(
+        "/api/excel/analyze",
+        files={"file": ("over300.csv", csv_bytes, "text/csv")},
+        data={"mode": "accurate"},
+    )
+    assert res.status_code == 400
+    assert "300 dòng" in res.json()["detail"]
+    assert load_calls["n"] == 0
+
+
+def test_excel_invalid_mode_400(client: TestClient):
+    res = client.post(
+        "/api/excel/analyze",
+        data={"sample_name": "01_shopee_clean.xlsx", "mode": "turbo"},
+    )
+    assert res.status_code == 400
+
+
+def test_health_has_modes(client: TestClient):
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    modes = res.json()["modes"]
+    assert set(modes.keys()) == {"fast", "accurate"}
+    assert modes["fast"]["available"] is True
+    assert modes["accurate"]["max_excel_rows"] == 300
+    assert isinstance(modes["accurate"]["available"], bool)
+    assert isinstance(modes["accurate"]["loaded"], bool)
+
+
+def test_accurate_lazy_load_once(monkeypatch, tmp_path: Path):
+    import threading
+    import time as _time
+
+    eng = engine.get_engine()
+    fake_path = tmp_path / "fake_acc.pkl"
+    fake_path.write_bytes(b"ok")
+    monkeypatch.setattr(engine, "ACCURATE_BUNDLE_PATH", fake_path)
+    monkeypatch.setattr(eng, "_accurate_bundle", None)
+
+    calls = {"n": 0}
+    sentinel = {"mode": "accurate", "model_name": "FakeAccurate"}
+
+    def _fake_loader(path, extractor=None, warmup=False):
+        calls["n"] += 1
+        _time.sleep(0.05)
+        return sentinel
+
+    monkeypatch.setattr(engine, "load_phobert_ml_bundle", _fake_loader)
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(eng.get_accurate_bundle())) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert calls["n"] == 1
+    assert len(results) == 8 and all(r is sentinel for r in results)
+
+
+def test_predict_fast_default_mode(client: TestClient):
+    res = client.post("/api/predict", json={"text": "Pin rất trâu, camera đẹp"})
+    assert res.status_code == 200
+    assert res.json()["mode"] == "fast"
+
