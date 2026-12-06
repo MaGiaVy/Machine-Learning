@@ -199,8 +199,8 @@
             "exec": [
               "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
               "const d = pm.response.json();",
-              "pm.test('Batch Fast OK (' + d.total_rows + ' rows, ' + pm.response.responseTime + ' ms HTTP)', function () {",
-              "    pm.expect(d.total_rows).to.be.above(0);",
+              "pm.test('Batch Fast OK (' + d.diagnostics.total_rows + ' rows, ' + d.latency_ms + ' ms server / ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.diagnostics.total_rows).to.be.above(0);",
               "});"
             ]
           }
@@ -234,8 +234,8 @@
             "exec": [
               "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
               "const d = pm.response.json();",
-              "pm.test('Batch Accurate OK (' + d.total_rows + ' rows, ' + pm.response.responseTime + ' ms HTTP)', function () {",
-              "    pm.expect(d.total_rows).to.be.above(0);",
+              "pm.test('Batch Accurate OK (' + d.diagnostics.total_rows + ' rows, ' + d.latency_ms + ' ms server / ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.diagnostics.total_rows).to.be.above(0);",
               "});"
             ]
           }
