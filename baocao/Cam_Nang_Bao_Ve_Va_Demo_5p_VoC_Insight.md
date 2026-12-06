@@ -62,7 +62,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 | Chỉ số | Giá trị chính xác (`v4.4`) | Ý nghĩa để nói ngắn trước hội đồng |
 | :--- | :---: | :--- |
 | **Kích thước tập sạch** | `7,762 / 1,110 / 2,224` | Train / Dev (`250 eyeball + 300 calib + 560 val`) / Test (`0` câu trùng chéo; SHA-256 `ad1b0833a88851e2`) |
-| **ABSA Macro-F1 (🎯 Chính xác)** | **`0.7942`** vs `0.7748` (v4.3) / `0.7461` (Base) | 8-View Clause-Aware vượt v4.3 **`+0.0193`** (CI `[+0.0125, +0.0257]`) và Baseline **`+0.0480`** (CI `[+0.0387, +0.0571]`) |
+| **ABSA Macro-F1 (🎯 Chính xác)** | **`0.7942`** · `789.5 ms/câu` · `1,811 MB` | 8-View Clause-Aware vượt v4.3 **`+0.0193`** (CI `[+0.0125, +0.0257]`) và Baseline **`+0.0480`** (CI `[+0.0387, +0.0571]`) |
 | **ABSA Macro-F1 (⚡ Nhanh)** | **`0.7914`** · `180.9 ms/câu` · `1,033 MB` | Chỉ dùng 1 encoder PhoBERT đóng băng, vượt v4.3 **`+0.0166`** (CI `[+0.0106, +0.0224]`), Val–Test gap **`0.0007`** |
 | **Mean 4-Class & Exact-Match** | **`0.7316`** · **`46.49%`** | Thắng v4.3 trên **cả 5/5 khía cạnh** (`+0.0219` 4-cls, `+3.01%` Exact-Match; Val–Test gap chỉ `0.0018`) |
 | **Calibration (ECE & $\tau$)** | `ECE = 0.0080–0.0415`, `τ = 0.4428` | Hiệu chuẩn 1 tầng thuần trên `df_calib`; 🎯 gắn cờ `13.08%` bắt lỗi **`79.04%`** (`⚡ Nhanh: 81.17%`, `τ = 0.4404`) |
@@ -144,7 +144,14 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 #### Câu 0D: Vì sao Web App lại phải làm 2 chế độ **⚡ Nhanh** và **🎯 Chính xác**, và giới hạn Excel `≤ 300 dòng` cho chế độ Chính xác?
 - **Trả lời ăn điểm:** Thiết kế theo đúng bài toán kỹ thuật triển khai thực tế:
   - **⚡ Nhanh (mặc định, preload):** Chỉ cần 1 encoder PhoBERT đóng băng, đạt Test **`0.7914`** (đã vượt v4.3 `+0.0166`, Val–Test gap `0.0007`), chạy CPU chỉ **`180.9 ms/câu`**, RAM **`1,033 MB`** — mở web lên là demo mượt ngay trên laptop 8 GB RAM.
-  - **🎯 Chính xác (lazy-load):** Nạp thêm `BAAI/bge-m3` theo cơ chế double-checked locking (hỗ trợ cache trên ổ D qua `VOC_HF_CACHE`/`.hf_cache` tránh đầy ổ C), đạt Test **`0.7942`**, nhưng chạy CPU nặng hơn nên chủ động chặn sớm (trả HTTP `400` trước khi nạp model) nếu file Excel vượt `300` dòng để không treo server!
+  - **🎯 Chính xác (lazy-load):** Nạp thêm `BAAI/bge-m3` theo cơ chế double-checked locking (hỗ trợ cache trên ổ D qua `VOC_HF_CACHE`/`.hf_cache` tránh đầy ổ C), đạt Test **`0.7942`**, đo thực tế trên CPU **`789.5 ms/câu`**, RAM **`1,811 MB`** (~4.3× chậm hơn ⚡ Nhanh) → chủ động chặn sớm (trả HTTP `400` trước khi nạp model) nếu file Excel vượt `300` dòng để không treo server!
+
+#### Câu 0E: Tại sao các mô hình tuyến tính Level-1 có Train–Val gap tới `14–16%` (`LinearSVC C=0.2`: `0.9433 → 0.7763`; `LogReg C=1.0`: `0.9149 → 0.7723`) mà nhóm vẫn khẳng định hệ thống không bị overfitting?
+- **Ý thầy kiểm tra:** Hiểu bản chất overfitting ở NLP cao chiều và cơ chế điều chuẩn của OOF Stacking.
+- **Trả lời ăn điểm:** Có 3 bằng chứng rõ ràng:
+  1. **Bản chất toán học của 51,566 chiều TF-IDF thưa trên 7,762 câu:** Bất kỳ mô hình tuyến tính nào trên không gian đặc trưng có số chiều gấp ~6.6 lần số mẫu đều học thuộc tốt trên Train (trong khi `Frozen PhoBERT 1,536d + LogReg` chỉ có gap `+0.0187`). Nhóm đã chủ động quét Anti-Overfit C-Grid cắt giảm `-5.1%` gap ở `LinearSVC (C=0.2)` và `-7.3%` ở `LogReg (C=1.0)`.
+  2. **Level-2 Stacking chỉ học trên xác suất OOF ngoài mẫu với điều chuẩn mạnh (`C=0.1`):** Meta-Learner chỉ nhận `140–160` chiều log-odds sinh từ 5-fold Stratified OOF bên trong `df_train`, hoàn toàn không nhìn thấy dự đoán in-sample của Level-1.
+  3. **Bằng chứng định lượng trên Tập Test Niêm phong (`N=2,224`):** Val → Test gap gần như bằng 0: **⚡ Nhanh** `0.7921 → 0.7914` (**`0.0007`**), **🎯 Chính xác** `0.7960 → 0.7942` (**`0.0018`**) — khẳng định mô hình tổng quát hóa cực vững trên dữ liệu hoàn toàn mới!
 
 ### NHÓM A — TIỀN XỬ LÝ DỮ LIỆU, TEENCODE, PII, `pyvi` & CHỐNG DATA LEAKAGE
 
@@ -189,7 +196,7 @@ Thay vì copy-paste code xử lý văn bản và hậu xử lý vào từng note
 - **Trả lời ăn điểm:** Nhóm chống leakage theo **4 lớp tường lửa**:
   1. **Lớp 1 — Khử trùng nội bộ Train & Dev (`NB01` Cell `19`–`20`):** Chuẩn hóa khóa `_norm_key` (chữ thường + bỏ dấu câu). Nếu 2 câu trùng nhau mà **mâu thuẫn nhãn** (nhiễu gán nhãn) thì **xóa sạch cả nhóm**, không giữ bừa; nếu cùng nhãn thì giữ 1 bản.
   2. **Lớp 2 — Xóa trùng khớp tuyệt đối giữa Train với Dev/Test (`NB01` Cell `21`–`22`):** Xóa mọi dòng trong Train có `sentence_clean` trùng với Dev hoặc Test, xác minh `train ∩ dev = 0`, `train ∩ test = 0`, `dev ∩ test = 0`.
-  3. **Lớp 3 — Lọc gần trùng (Near-Duplicate) dùng cổng 2 bước (`NB01` Cell `23`–`24`):** Tính TF-IDF ký tự `char_wb (3..5)` với câu ≥ 5 từ, tìm mọi câu Train có cosine ≥ `0.90` với Dev/Test. Tìm ra 12 ứng viên → duyệt tay từng cặp: 5 câu thực sự trùng/copy bị loại bỏ, 7 câu chỉ trùng cấu trúc chung khác nghĩa (`NEARDUP_KEEP_IDS`) được giữ lại minh bạch và xuất file audit `train_neardup_dropped.csv`. *(Minh bạch audit: còn duy nhất 1 cặp gần trùng giữa `dev(id=347)` và `test(id=1430)` được giữ nguyên để bảo toàn chuẩn so sánh tập benchmark `1,110 / 2,224`.)*
+  3. **Lớp 3 — Lọc gần trùng (Near-Duplicate) dùng cổng 2 bước (`NB01` Cell `23`–`24`):** Tính TF-IDF ký tự `char_wb (3..5)` với câu ≥ 5 từ, tìm mọi câu Train có cosine ≥ `0.90` với Dev/Test. Tìm ra 12 ứng viên → duyệt tay từng cặp: 5 câu thực sự trùng/copy bị loại bỏ, **6 câu (`NEARDUP_KEEP_IDS`: `3205, 3357, 3617, 5358, 5876, 6587`, chiếm `0.22%` tập Test)** được giữ lại có lý do rõ ràng vì khác phiên bản máy hoặc thêm vế câu làm đổi nhãn thật (ví dụ `tr[6587]` *"dòng ip 7"* có nhãn `BATTERY=Trung lập`, còn `te[1544]` *"dòng ip 7 +"* có nhãn `BATTERY=Tiêu cực`; `dv[573]` thêm câu chê màn hình làm đổi nhãn `SCREEN_CAM 0→1`), và xuất minh bạch file audit `train_neardup_dropped.csv`. *(Minh bạch thêm: còn duy nhất 1 cặp gần trùng giữa `dev(id=347)` và `test(id=1430)` được giữ nguyên để bảo toàn chuẩn kích thước benchmark `1,110 / 2,224`.)*
   4. **Lớp 4 — Khóa toàn vẹn SHA-256 (`NB01` Cell `29`):** Băm danh sách ID tập Train sau lọc phải đúng `n = 7,762` và fingerprint `ad1b0833a88851e2` — nếu dữ liệu nguồn đổi thì code tự dừng để kiểm tra lại. Ngoài ra toàn bộ `TfidfVectorizer`, `5-fold OOF Stacking` và `class_weight` chỉ `fit` duy nhất trên `df_train`.
 - **Vị trí code:** `NB01` Cell `19`–`24`, `29`; `src/labels.py` (`dedup_remove_train_neardup`).
 

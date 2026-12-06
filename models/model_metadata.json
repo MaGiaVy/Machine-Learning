@@ -299,8 +299,8 @@
           0.0257
         ]
       },
-      "ms_per_row": null,
-      "ram_mb": null
+      "ms_per_row": 789.5,
+      "ram_mb": 1811.4
     }
   },
   "v44_gates": [

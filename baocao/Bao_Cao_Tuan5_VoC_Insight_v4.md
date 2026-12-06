@@ -13,7 +13,7 @@
 | Thành viên 3 | [Họ và tên - MSSV] — Nhãn đa khía cạnh 5×4, E01, E08, E09 (Mất cân bằng & ngưỡng), Baseline NB03 |
 | Thành viên 4 | [Họ và tên - MSSV] — Clause-Aware Aspect Pooling, Frozen PhoBERT + BGE-M3 Extractor, 8-View OOF Stacking, NB04/07/08 & Web App Dual-Mode |
 | Kho mã nguồn (GitHub) | https://github.com/MaGiaVy/Machine-Learning |
-| Gói mô hình ML (Offline) | ⚡ Nhanh: models/phobert_ml_absa_v4.pkl (38.99 MB, ~180.9 ms/câu, 1,033 MB RAM) \| 🎯 Chính xác: models/phobert_ml_absa_v44_accurate.pkl (41.42 MB, lazy-load) |
+| Gói mô hình ML (Offline) | ⚡ Nhanh: models/phobert_ml_absa_v4.pkl (38.99 MB, 180.9 ms/câu, 1033 MB RAM) \| 🎯 Chính xác: models/phobert_ml_absa_v44_accurate.pkl (41.42 MB, 789.5 ms/câu, 1811 MB RAM, lazy-load) |
 
 
 ## 1. Tóm tắt đề tài và mục tiêu tuần 5
@@ -122,7 +122,7 @@ Bộ dữ liệu gốc UIT-ViSFD gồm 11,122 đánh giá điện thoại di đ�
 | 6 | Tách từ ghép (pyvi) & Bảo vệ ngoặc PII | Chạy ViTokenizer.tokenize (bọc _PYVI_LOCK an toàn đa luồng); ghép cụm "trải_nghiệm"; vá khoảng trắng ngoặc vuông ([ PHONE ] → [PHONE]). | "Đặt hàng ở [PHONE] trải nghiệm tốt" → "Đặt_hàng ở [PHONE] trải_nghiệm tốt" |
 | 7 | Phát hiện câu rỗng / Spam săn xu | check_no_content(): sau khi bỏ token PII, nếu câu < 2 từ có nghĩa hoặc ≤ 8 từ chứa cụm săn xu ("nhận xu", "cho 5 sao", "chưa dùng"...) → gắn cờ is_no_content=True. | "Nhận xu [PHONE]" → is_no_content = True |
 
-Sau bước làm sạch văn bản, NB01 thực hiện lọc trùng lặp 3 tầng đảm bảo 0% rò rỉ dữ liệu: (1) Dedup nội bộ theo _norm_key (xóa nhóm mâu thuẫn nhãn: 11 dòng Train, 2 dòng Dev + 1 typo id=5537); (2) Xóa trùng khớp tuyệt đối Train∩(Dev∪Test) (8 dòng); (3) Lọc Near-Duplicate char_wb cosine ≥ 0.90 (duyệt tay 12 ứng viên: giữ 7 câu khác nghĩa NEARDUP_KEEP_IDS, loại 5 câu copy) và khóa SHA-256 fingerprint ad1b0833a88851e2.
+Sau bước làm sạch văn bản, NB01 thực hiện lọc trùng lặp 3 tầng đảm bảo chống rò rỉ dữ liệu nghiêm ngặt: (1) Dedup nội bộ theo _norm_key (xóa nhóm mâu thuẫn nhãn: 11 dòng Train, 2 dòng Dev + 1 typo id=5537); (2) Xóa trùng khớp tuyệt đối sentence_clean Train∩(Dev∪Test) (8 dòng → 0 trùng khớp); (3) Lọc Near-Duplicate char_wb cosine ≥ 0.90 (duyệt tay 12 ứng viên: loại 5 câu copy thật, giữ 6 câu NEARDUP_KEEP_IDS — 3205, 3357, 3617, 5358, 5876, 6587, chiếm 0.22% tập Test — vì khác phiên bản máy hoặc thêm vế câu làm đổi nhãn thật, ví dụ tr[6587] "dòng ip 7" có nhãn BATTERY=Trung lập khác với te[1544] "dòng ip 7 +" có nhãn BATTERY=Tiêu cực) và khóa SHA-256 fingerprint ad1b0833a88851e2.
 
 
 ### 4.3. Kiến trúc Pipeline End-to-End và Phân tích Khám phá (EDA)
@@ -225,7 +225,7 @@ Từ OOF probabilities của 6-View Stacking trên df_train (7,762 câu), nhóm 
 | G3b (🎯 Chính xác) | G2 + bge_aspect (8-View, +Frozen BGE-M3 Clause) | 0.7960 | +0.0039 | 0.7135 (+2.71%) | GIỮ (Bản chính v4.4) |
 | G4 (Aspect-Prompt) | BGE-M3 prompt từng khía cạnh (Colab) | Bỏ qua (Q8) | — | — | SKIP (0.7960 ≥ 0.7947) |
 
-**Ý nghĩa nghiên cứu cốt lõi (G3a vs G3b): **Phát hiện đắt giá nhất của toàn đồ án nằm ở cặp đối chứng G3a vs G3b: cùng là encoder mạnh BAAI/bge-m3 (568M tham số đóng băng), nhưng nếu chỉ lấy vector toàn câu (G3a: bge_sem) thì Val F1 tụt -0.0033 (0.7921 → 0.7888), còn khi áp dụng Clause-Aware Aspect Pooling (G3b: bge_aspect) thì Val F1 nhảy vọt lên 0.7960 (+0.0039) và lát cắt câu đối lập tăng tổng cộng +2.71% (0.6864 → 0.7135)! Điều này chứng minh mức tăng trưởng của v4.4 đến trực tiếp từ biểu diễn nhận thức theo mệnh đề (Clause-Aware representation), không chỉ từ kích thước encoder.
+**Ý nghĩa nghiên cứu cốt lõi (G3a vs G3b & Kiểm soát Overfitting 2 tầng): **Phát hiện đắt giá nhất của toàn đồ án nằm ở cặp đối chứng G3a vs G3b: cùng là encoder mạnh BAAI/bge-m3 (568M tham số đóng băng), nhưng nếu chỉ lấy vector toàn câu (G3a: bge_sem) thì Val F1 tụt -0.0033 (0.7921 → 0.7888), còn khi áp dụng Clause-Aware Aspect Pooling (G3b: bge_aspect) thì Val F1 nhảy vọt lên 0.7960 (+0.0039) và lát cắt câu đối lập tăng tổng cộng +2.71% (0.6864 → 0.7135)! Đồng thời, kiểm toán overfitting hai tầng cho thấy: dù các mô hình tuyến tính Level-1 trên 51,566 chiều TF-IDF thưa có Train–Val gap 14–16% (LinearSVC C=0.2: 0.9433 → 0.7763; LogReg C=1.0: 0.9149 → 0.7723 — đặc trưng tự nhiên của bài toán NLP cao chiều), tầng Meta-Learner Level-2 học hoàn toàn trên xác suất OOF ngoài mẫu (140–160 chiều) với điều chuẩn mạnh C=0.1 đã khống chế tuyệt vời sự tổng quát hóa, đưa Val→Test gap xuống chỉ còn 0.0007 (⚡ Nhanh) và 0.0018 (🎯 Chính xác).
 
 
 **Bảng 11: Bảng xếp hạng đấu loại toàn bộ các họ Máy học cổ điển & Stacking v4.4 trên df_val (n = 560)**
@@ -352,7 +352,7 @@ Metric chính của bài toán ABSA 5×4 là End-to-End ABSA Macro F1. Bảng d�
 | Baseline NB03 (TF-IDF + LogReg C=2.0) | 0.7461 | 4-cls: 0.6947 Pol\|Det: 0.7732 | ~3 ms/câu < 150 MB | Cực nhanh, dùng làm nhánh Fallback cho file Excel hàng chục nghìn dòng. |
 | v4.3 (Phiên bản trước) 6-View OOF Stacking (Global) | 0.7748 (+0.0287 vs Base) | 4-cls: 0.7097 Exact: 43.48% | 118.2 ms/câu ~900 MB | Mốc tiền nhiệm 100% Frozen PhoBERT; còn nghẽn ở câu chuyển ý đối lập (Val→Test gap 0.0099). |
 | v4.4 ⚡ Nhanh (Mặc định Web) 7-View (+PhoBERT Clause-Aspect) | 0.7914 (+0.0166 vs v4.3) | 4-cls: 0.7286 Exact: 45.41% | 180.9 ms/câu 1033 MB | Chỉ cần 1 encoder PhoBERT đóng băng; Val→Test gap chỉ 0.0007; Silent Complaint Cao F1 = 0.7032. |
-| v4.4 🎯 Chính xác (Bản chính) 8-View (+Pho & BGE Clause-Aspect) | 0.7942 (+0.0480 vs Base +0.0193 vs v4.3) | 4-cls: 0.7316 Exact: 46.49% | Lazy-load (Excel ≤ 300 dòng) | Độ chính xác cao nhất, thắng v4.3 cả 5/5 khía cạnh, CI vs v4.3 [+0.0125, +0.0257], Val→Test gap 0.0018. |
+| v4.4 🎯 Chính xác (Bản chính) 8-View (+Pho & BGE Clause-Aspect) | 0.7942 (+0.0480 vs Base +0.0193 vs v4.3) | 4-cls: 0.7316 Exact: 46.49% | 789.5 ms/câu 1811 MB (Excel ≤ 300) | Độ chính xác cao nhất, thắng v4.3 cả 5/5 khía cạnh, CI vs v4.3 [+0.0125, +0.0257], Val→Test gap 0.0018. |
 
 
 **Bảng 17: Bảng đối chiếu chi tiết toàn diện trên tập Test niêm phong (trích từ model_metadata.json)**
@@ -444,7 +444,8 @@ Phân tích chuyên sâu PRICE_SER Negative (v4.4): Trên tập Test, PRICE_SER 
 
 - **Lớp Neutral yếu do ít mẫu: **F1 lớp Trung lập ở các khía cạnh ít mẫu còn hạn chế (tập Test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344 mẫu). Dù v4.4 đã nâng Mean 4-class F1 lên 0.7316, lớp Neutral vẫn là nút thắt lớn nhất.
 - **Giới hạn Frozen Encoder & phụ thuộc từ điển tách vế: **Do tuân thủ tuyệt đối chuẩn môn Máy học (đóng băng 100% PhoBERT và BGE-M3, 0 fine-tune), các tầng Self-Attention giữ nguyên trọng số pre-train tổng quát; nhờ Clause-Aware Aspect Pooling, mô hình đã thu hẹp đáng kể khoảng cách nhưng vẫn có giới hạn ở các câu hàm ý/mỉa mai không chứa từ khóa khía cạnh rõ ràng.
-- **Chi phí lưu trữ & tài nguyên cho chế độ 🎯 Chính xác: **Đĩa cục bộ khi triển khai 🎯 Chính xác cần ~2.3 GB trống để tải trọng số BAAI/bge-m3 (khuyến nghị đặt biến môi trường VOC_HF_CACHE hoặc thư mục .hf_cache trên ổ đĩa còn trống lớn); vì vậy Web App chọn ⚡ Nhanh (chỉ PhoBERT, 180.9 ms/câu, 1,033 MB RAM) làm mặc định và giới hạn Excel ở chế độ 🎯 Chính xác ≤ 300 dòng.
+- **Chi phí lưu trữ & đánh đổi tốc độ/RAM cho chế độ 🎯 Chính xác: **Đĩa cục bộ khi triển khai 🎯 Chính xác cần ~2.3 GB trống cho cache BAAI/bge-m3 (khuyến nghị đặt VOC_HF_CACHE hoặc thư mục .hf_cache trên ổ D để tránh đầy ổ C). Đo thực tế trên CPU 25 dòng mẫu: 🎯 Chính xác tốn 789.5 ms/câu và 1811 MB RAM (so với ⚡ Nhanh chỉ 180.9 ms/câu và 1033 MB RAM) — vì vậy Web App chọn ⚡ Nhanh làm mặc định và giới hạn Excel ở chế độ 🎯 Chính xác ≤ 300 dòng (~4 phút tối đa).
+- **Minh bạch kiểm toán Near-Duplicate & OOF: **Minh bạch về Near-Duplicate & ranh giới OOF: tập sạch giữ 6 câu NEARDUP_KEEP_IDS (0.22% Test, đã duyệt tay vì khác chi tiết/nhãn như "ip 7" vs "ip 7 +" ở ID 6587/1544) và 1 cặp dev(347)–test(1430) để bảo toàn kích thước chuẩn 1,110/2,224. Trong NB04, TF-IDF/SVD fit 1 lần trên toàn df_train trước khi chia 5-fold OOF (không chạm Val/Test; bằng chứng Val→Test gap chỉ 0.0007–0.0018).
 - **Một seed huấn luyện (seed=42): **Paired Bootstrap CI ([+0.0387, +0.0571] vs Baseline; [+0.0125, +0.0257] vs v4.3) phản ánh dao động mẫu Test với 1 seed cố định (42).
 - **Cờ needs_review là bộ lọc ưu tiên: **Ở ngân sách 15% trên df_calib (ngưỡng τ = 0.4428), bộ lọc gắn cờ 13.08% Test với Precision bắt lỗi 79.04% và Error Recall 19.33% — là bộ lọc ưu tiên duyệt tay chứ không thay thế hoàn toàn kiểm duyệt viên.
 - **Phạm vi dữ liệu & nhiễu nhãn gốc: **UIT-ViSFD thuộc ngành hàng điện thoại di động (2016–2020, random split), có một tỷ lệ nhiễu gán nhãn gốc (đã kiểm chứng thực nghiệm qua 300 câu Cleanlab — Gate G1) và 10 file Excel NB06 là dữ liệu mô phỏng (synthetic).
@@ -500,7 +501,7 @@ Web App 1-server FastAPI + React/Vite (Liquid Glass UI) ở phiên bản v4.4.0 
 
 ## 12. Kết luận và hướng phát triển
 
-Đồ án VoC-Insight v4.4 đã hoàn thành trọn vẹn pipeline Máy học cổ điển có khả năng tái lập cao cho bài toán True ABSA 5×4 trên đánh giá TMĐT tiếng Việt (100% đóng băng vinai/phobert-base-v2 và BAAI/bge-m3, 0 fine-tune, 0 external API). Bằng cách phân tích lỗi định lượng và giải quyết tận gốc nút thắt câu đối lập qua Clause-Aware Aspect Pooling, chế độ chính 🎯 Chính xác (8-View Cross-Aspect Stacking) đạt Test ABSA Macro F1 = 0.7942 (+0.0480 vs Baseline, CI 95% [+0.0387, +0.0571]; +0.0193 vs v4.3, CI [+0.0125, +0.0257], thắng v4.3 trên cả 5/5 khía cạnh với Mean 4-class = 0.7316, Exact-Match = 46.49%, Val→Test gap chỉ 0.0018), song song với chế độ ⚡ Nhanh (7-View, Test = 0.7914, CPU 180.9 ms/câu, 1,033 MB RAM), SHAP Fidelity 86.47%, 5 cụm đề xuất hành động, đọc 10/10 file Excel bẩn, Web App Dual-Mode và 90/90 tests tự động PASS.
+Đồ án VoC-Insight v4.4 đã hoàn thành trọn vẹn pipeline Máy học cổ điển có khả năng tái lập cao cho bài toán True ABSA 5×4 trên đánh giá TMĐT tiếng Việt (100% đóng băng vinai/phobert-base-v2 và BAAI/bge-m3, 0 fine-tune, 0 external API). Bằng cách phân tích lỗi định lượng và giải quyết tận gốc nút thắt câu đối lập qua Clause-Aware Aspect Pooling, chế độ chính 🎯 Chính xác (8-View Cross-Aspect Stacking) đạt Test ABSA Macro F1 = 0.7942 (+0.0480 vs Baseline, CI 95% [+0.0387, +0.0571]; +0.0193 vs v4.3, CI [+0.0125, +0.0257], thắng v4.3 trên cả 5/5 khía cạnh với Mean 4-class = 0.7316, Exact-Match = 46.49%, Val→Test gap chỉ 0.0018), song song với chế độ ⚡ Nhanh (7-View, Test = 0.7914, CPU 180.9 ms/câu, 1033 MB RAM; 🎯 Chính xác 789.5 ms/câu, 1811 MB RAM), SHAP Fidelity 86.47%, 5 cụm đề xuất hành động, đọc 10/10 file Excel bẩn, Web App Dual-Mode và 90/90 tests tự động PASS.
 
 Hướng phát triển tiếp theo:
 
@@ -541,7 +542,7 @@ Dàn ý chuẩn bị thuyết trình theo đúng Rubric (chiếm 5% tổng đi�
 | Slide 2 | Bài toán & Mục tiêu | Nghịch lý 4–5★ vẫn có khiếu nại ngầm (32.56% nhóm 4–5★ trên Train có ≥1 khía cạnh chê). Chuyển từ cảm xúc chung sang True ABSA 5×4 (45 giây). |
 | Slide 3 | Dữ liệu, Chống Leakage & Cleanlab Audit | UIT-ViSFD sạch (7,762 / 1,110 / 2,224), chống leakage 4 lớp (SHA-256), tách dính dấu câu 99.8%, giải nhập nhằng "bh". Soát tay 300 câu Cleanlab (167 sửa / 213 nhãn) & bài học Gate G1 (-0.0040 → bác bỏ vì lệch chuẩn dev) (1 phút). |
 | Slide 4 | Đột phá v4.4: Clause-Aware Aspect Pooling | Chẩn đoán lỗi v4.3 (60.1% detection, câu đối lập 0.6864). Ví dụ "pin trâu nhưng camera mờ": tách mệnh đề → pool token riêng từng khía cạnh trên Frozen PhoBERT & Frozen BGE-M3 → 8-View Cross-Aspect Stacking (1 phút). |
-| Slide 5 | Cổng G0–G4 & Kết quả Sealed Test | Gate Val: 0.7847 → G2 0.7921 → G3a (BGE global) 0.7888 [LOẠI] → G3b 0.7960 [GIỮ]. Sealed Test: 🎯 Chính xác = 0.7942 (+0.0193 vs v4.3, CI [+0.0125, +0.0257], thắng 5/5 khía cạnh, Mean 4-cls 0.7316); ⚡ Nhanh = 0.7914 (180.9 ms/câu) (1 phút). |
+| Slide 5 | Cổng G0–G4 & Kết quả Sealed Test | Gate Val: 0.7847 → G2 0.7921 → G3a (BGE global) 0.7888 [LOẠI] → G3b 0.7960 [GIỮ]. Sealed Test: 🎯 Chính xác = 0.7942 (+0.0193 vs v4.3, thắng 5/5 khía cạnh, 789.5 ms/câu, 1811 MB RAM); ⚡ Nhanh = 0.7914 (180.9 ms/câu, 1033 MB RAM) (1 phút). |
 | Slide 6 | Phân tích lỗi, Calibration & Hạn chế | Confusion Matrix 5×4, Top-Label ECE 0.0080–0.0415 (τ=0.4428, Precision bắt lỗi 79.04%), minh bạch 3 hạn chế (lớp Neutral ít mẫu, giới hạn frozen/lexicon, RAM/đĩa cho BGE-M3) (45 giây). |
 | Slide 7 | Demo Web App Dual-Mode & Excel bẩn | Demo Live Web App (:8000): chuyển ⚡ Nhanh / 🎯 Chính xác, SHAP Fidelity 86.47% + 5 cụm (1,198 review tiêu cực, 0 từ trùng), đọc 10/10 file Excel bẩn (HTML .xls, merged cells, Formula Injection) (1 phút). |
 | Slide 8 | Kết luận & Hướng phát triển | Tổng kết 90/90 tests PASS, Val→Test gap chỉ 0.0018, tuân thủ 100% môn Máy học, Web App offline Dual-Mode và 4 hướng mở rộng (10×4 ABSA, ONNX/INT8 BGE-M3, đa seed, Active Learning) (30 giây). |

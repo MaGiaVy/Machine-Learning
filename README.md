@@ -14,7 +14,7 @@ Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** chuẩn môn **Máy
 | **Tập xung đột có Negative (`n=141`)** | `0.5908` | `0.6259` | — | **`0.6526`** *(+0.0618 vs Baseline)* |
 | **Khiếu nại ngầm mức Cao (4–5★)** | `0.6467` | `0.6957` | **`0.7032`** *(Macro `0.7257`)* | **`0.6902`** *(Macro `0.7098`)* |
 | **Exact-match cấp review (cả 5/5 đúng)** | — | `0.4348` | **`0.4541`** | **`0.4649`** *(53.51% câu sai ≥1 khía cạnh)* |
-| **Tốc độ CPU & RAM (25 dòng mẫu)** | ~3 ms/dòng | `118.2 ms/dòng` | **`180.9 ms/dòng`** (`1,033 MB` RAM) | Lazy-load trên CPU (Excel giới hạn `≤300` dòng) |
+| **Tốc độ CPU & RAM (25 dòng mẫu)** | ~3 ms/dòng | `118.2 ms/dòng` | **`180.9 ms/dòng`** (`1,033 MB` RAM) | **`789.5 ms/dòng`** (`1,811 MB` RAM, lazy-load, Excel `≤300` dòng) |
 
 - **Hệ thống Gate mù trên `df_val` (`n=560`, ngưỡng giữ `Δ ≥ +0.003`):**
   - `G0` (`v4.3 orig` 6-view): `0.7847` (khớp gốc).
@@ -32,7 +32,7 @@ Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** chuẩn môn **Máy
 
 Kiến trúc **Clause-Aware Frozen Encoders + Classical ML Stacking (`v4.4`)** đóng gói 2 file `.pkl` nhẹ chạy trực tiếp trên CPU (không có file `.pt` fine-tune):
 - **⚡ Nhanh (mặc định):** `models/phobert_ml_absa_v4.pkl` (~39 MB), dùng duy nhất `vinai/phobert-base-v2` đóng băng (`180.9 ms/dòng`, ~1.0 GB RAM).
-- **🎯 Chính xác (lazy-load):** `models/phobert_ml_absa_v44_accurate.pkl` (~41 MB), ghép thêm `BAAI/bge-m3` đóng băng (chỉ nạp vào RAM khi chọn chế độ Chính xác; hỗ trợ biến môi trường `VOC_HF_CACHE` hoặc thư mục `.hf_cache/` trên ổ đĩa còn nhiều dung lượng).
+- **🎯 Chính xác (lazy-load):** `models/phobert_ml_absa_v44_accurate.pkl` (~41 MB), ghép thêm `BAAI/bge-m3` đóng băng (`789.5 ms/dòng`, `1,811 MB` RAM trên CPU; chỉ nạp vào RAM khi chọn chế độ Chính xác; hỗ trợ biến môi trường `VOC_HF_CACHE` hoặc thư mục `.hf_cache/` trên ổ đĩa còn nhiều dung lượng).
 - Các file cache `.npz` (trích trên máy/Colab bằng `notebooks/07_colab_frozen_extract.ipynb`, hướng dẫn tại [HUONG_DAN_COLAB_v44.md](docs/colab/HUONG_DAN_COLAB_v44.md)) và `.pt` cũ đều bị loại khỏi Git theo `.gitignore`. Nếu không có gói ML, NB06 và Web App tự động fallback sang `Baseline_TFIDF_LogisticRegression` và ghi rõ ở cột `Model_Su_Dung`.
 
 ---
@@ -67,6 +67,6 @@ Kiến trúc **Clause-Aware Frozen Encoders + Classical ML Stacking (`v4.4`)** �
 - **Thí nghiệm âm tính G1 (`cleanlab` review 300 dòng):** sửa 167 dòng / 213 ô nhãn trên train giúp `BATTERY` tăng `+0.0040` nhưng tổng Val ABSA giảm `-0.0040` do lệch chuẩn gán nhãn với tập `val/test` giữ nguyên nhãn gốc UIT-ViSFD; đã loại tự động qua Gate G1.
 - **Một seed huấn luyện (42):** Paired Bootstrap CI (`[+0.0387, +0.0571]` vs Baseline; `[+0.0125, +0.0257]` vs v4.3) phản ánh dao động mẫu test, không phản ánh dao động huấn luyện. Cả 2 khoảng tin cậy đều nằm hoàn toàn phía trên `0`.
 - **`needs_review`:** ngưỡng theo ngân sách ~15% trên `df_calib` (`0.4428` ở 🎯 Chính xác, `0.4404` ở ⚡ Nhanh); gắn cờ `13.1%` test với precision bắt lỗi `79.0%` (`14.6%` / `81.2%` ở ⚡ Nhanh). Không dùng điều kiện mâu thuẫn sao vì sẽ trùng với khiếu nại ngầm.
-- **Minh bạch dữ liệu:** Giữ nguyên kích thước chuẩn `7,762 / 1,110 / 2,224` (trong đó có `1` cặp gần trùng `dev(347)–test(1430)` và `170` dòng chỉ có `{OTHERS}` mang nhãn `all-zero`; `is_no_content = 0` trên UIT-ViSFD, chỉ kích hoạt trên dữ liệu Excel bẩn/thực tế).
+- **Minh bạch dữ liệu & kiểm soát Overfitting:** Giữ nguyên kích thước chuẩn `7,762 / 1,110 / 2,224` (trong đó có `6` câu `NEARDUP_KEEP_IDS` chiếm `0.22%` tập Test được duyệt tay giữ lại vì khác chi tiết/nhãn như `tr[6587]` *"ip 7"* vs `te[1544]` *"ip 7 +"*, `1` cặp gần trùng `dev(347)–test(1430)` và `170` dòng chỉ có `{OTHERS}` mang nhãn `all-zero`; `is_no_content = 0` trên UIT-ViSFD, chỉ kích hoạt trên dữ liệu Excel bẩn/thực tế). Ở tầng Level-1, các mô hình tuyến tính trên `51,566` chiều TF-IDF thưa có Train–Val gap `14–16%` (`LinearSVC C=0.2: 0.9433→0.7763`, `LogReg C=1.0: 0.9149→0.7723`), nhưng tầng Level-2 OOF Stacking (`C=0.1`) khống chế chặt tổng quát hóa với **Val→Test gap chỉ `0.0007` (⚡) và `0.0018` (🎯)**.
 - **SHAP (NB05)** giải thích mô hình surrogate LR/TF-IDF (Fidelity `86.47%` từng khía cạnh, `50.45%` khớp 5/5 trên dự đoán 🎯 Chính xác), kiểm chứng chéo bằng Occlusion XAI.
 - **`dev_pred_phobert.csv`:** chứa các dòng `df_dev` đã dùng cho chọn mô hình (`df_val`) và calibration (`df_calib`), **không dùng để đánh giá**; chỉ báo cáo kết quả trên tập test (`test_pred_phobert.csv`).
