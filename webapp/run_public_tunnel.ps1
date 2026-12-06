@@ -21,3 +21,9 @@ Write-Host "=================================================================" -
 Write-Host ""
 
 & $Bin tunnel --url http://127.0.0.1:8000
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "[Fallback] Cloudflare bi gioi han 429 -> chuyen sang localhost.run (SSH HTTPS)..." -ForegroundColor Yellow
+    Write-Host "Copy link https://xxxx.lhr.life hien ra ben duoi:" -ForegroundColor Green
+    ssh -o StrictHostKeyChecking=accept-new -R 80:127.0.0.1:8000 nokey@localhost.run
+}
