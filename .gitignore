@@ -78,6 +78,7 @@ webapp/data/
 webapp/frontend/node_modules/
 webapp/frontend/dist/
 .hf_cache/
+.tools/
 
 # Cached frozen PhoBERT feature arrays (~50 MB, reproducible)
 data/processed/phobert_frozen_embeddings.npz

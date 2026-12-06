@@ -1,0 +1,246 @@
+{
+  "info": {
+    "name": "VoC-Insight v4.4 - Model Latency Benchmark",
+    "description": "Bộ request Postman đo tốc độ suy diễn thực tế (HTTP responseTime + server latency_ms) của 3 mô hình trong đồ án VoC-Insight v4.4: Baseline TF-IDF, v4.4 Fast (PhoBERT), và v4.4 Accurate (PhoBERT + BGE-M3). Đổi biến collection `base_url` sang link https://xxx.trycloudflare.com nếu đo qua Cloudflare Tunnel.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "sample_review",
+      "value": "Thiết kế máy rất đẹp, màn hình sáng rõ nhưng pin tụt khá nhanh, sạc hơi nóng và nhắn bảo hành trả lời chậm."
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health Check (GET /api/health)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/health",
+          "host": ["{{base_url}}"],
+          "path": ["api", "health"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const data = pm.response.json();",
+              "pm.test('Server status ok & Fast/Accurate modes available', function () {",
+              "    pm.expect(data.status).to.eql('ok');",
+              "    pm.expect(data.modes.fast.available).to.eql(true);",
+              "    pm.expect(data.modes.accurate.available).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Warm-up Accurate (Cold-start BGE-M3 - chạy 1 lần trước khi Runner)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"{{sample_review}}\",\n  \"star_rating\": 5,\n  \"mode\": \"accurate\",\n  \"force_fallback\": false\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/predict",
+          "host": ["{{base_url}}"],
+          "path": ["api", "predict"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Warm-up HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "console.log('[Warm-up Accurate] model=' + d.model_used + ' | server_ms=' + d.latency_ms + ' | http_ms=' + pm.response.responseTime);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Predict - Baseline TF-IDF + Logistic Regression",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"{{sample_review}}\",\n  \"star_rating\": 5,\n  \"mode\": \"fast\",\n  \"force_fallback\": true\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/predict",
+          "host": ["{{base_url}}"],
+          "path": ["api", "predict"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "pm.test('Used Baseline TF-IDF (' + d.latency_ms + ' ms server / ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.model_used).to.include('Baseline_TFIDF');",
+              "    pm.expect(d.aspects).to.have.lengthOf(5);",
+              "});",
+              "console.log('[Baseline] model=' + d.model_used + ' | server_ms=' + d.latency_ms + ' | http_ms=' + pm.response.responseTime + ' | silent=' + d.silent_complaint_level);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Predict - v4.4 Fast (Clause-Aware Frozen PhoBERT)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"{{sample_review}}\",\n  \"star_rating\": 5,\n  \"mode\": \"fast\",\n  \"force_fallback\": false\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/predict",
+          "host": ["{{base_url}}"],
+          "path": ["api", "predict"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "pm.test('Used v4.4 Fast (' + d.latency_ms + ' ms server / ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.model_used).to.include('Fast');",
+              "    pm.expect(d.aspects).to.have.lengthOf(5);",
+              "});",
+              "console.log('[v4.4 Fast] model=' + d.model_used + ' | server_ms=' + d.latency_ms + ' | http_ms=' + pm.response.responseTime + ' | silent=' + d.silent_complaint_level);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Predict - v4.4 Accurate (PhoBERT + BGE-M3 8-View Stacking)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"text\": \"{{sample_review}}\",\n  \"star_rating\": 5,\n  \"mode\": \"accurate\",\n  \"force_fallback\": false\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/predict",
+          "host": ["{{base_url}}"],
+          "path": ["api", "predict"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "pm.test('Used v4.4 Accurate (' + d.latency_ms + ' ms server / ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.model_used).to.include('Accurate');",
+              "    pm.expect(d.aspects).to.have.lengthOf(5);",
+              "});",
+              "console.log('[v4.4 Accurate] model=' + d.model_used + ' | server_ms=' + d.latency_ms + ' | http_ms=' + pm.response.responseTime + ' | silent=' + d.silent_complaint_level);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Batch Excel - v4.4 Fast (sample 01_shopee_clean.xlsx)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "sample_name", "value": "01_shopee_clean.xlsx", "type": "text" },
+            { "key": "mode", "value": "fast", "type": "text" },
+            { "key": "force_fallback", "value": "false", "type": "text" }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/excel/analyze",
+          "host": ["{{base_url}}"],
+          "path": ["api", "excel", "analyze"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "pm.test('Batch Fast OK (' + d.total_rows + ' rows, ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.total_rows).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Batch Excel - v4.4 Accurate (sample 01_shopee_clean.xlsx)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "sample_name", "value": "01_shopee_clean.xlsx", "type": "text" },
+            { "key": "mode", "value": "accurate", "type": "text" },
+            { "key": "force_fallback", "value": "false", "type": "text" }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/excel/analyze",
+          "host": ["{{base_url}}"],
+          "path": ["api", "excel", "analyze"]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+              "const d = pm.response.json();",
+              "pm.test('Batch Accurate OK (' + d.total_rows + ' rows, ' + pm.response.responseTime + ' ms HTTP)', function () {",
+              "    pm.expect(d.total_rows).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,14 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
+$LocalHfCache = Join-Path $RepoRoot ".hf_cache"
+if ((Test-Path $LocalHfCache) -and -not $env:HF_HOME) {
+    $env:HF_HOME = $LocalHfCache
+}
+if (-not $env:HF_HUB_DISABLE_XET) {
+    $env:HF_HUB_DISABLE_XET = "1"
+}
+
 $FrontendDir = Join-Path $PSScriptRoot "frontend"
 $DistIndex = Join-Path $FrontendDir "dist\index.html"
 
@@ -22,9 +30,10 @@ if (-not (Test-Path $DistIndex)) {
 
 Write-Host ""
 Write-Host "=====================================================" -ForegroundColor Cyan
-Write-Host "  VoC-Insight v4.1 Research Demo" -ForegroundColor Cyan
+Write-Host "  VoC-Insight v4.4 Research Demo" -ForegroundColor Cyan
 Write-Host "  Web UI : http://127.0.0.1:8000" -ForegroundColor Green
 Write-Host "  API Doc: http://127.0.0.1:8000/docs" -ForegroundColor Green
+if ($env:HF_HOME) { Write-Host "  HF_HOME: $env:HF_HOME" -ForegroundColor DarkGray }
 Write-Host "=====================================================" -ForegroundColor Cyan
 Write-Host ""
 
