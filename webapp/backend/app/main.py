@@ -1,4 +1,4 @@
-"""FastAPI application for VoC-Insight v4.1 Research Demo Web App."""
+"""FastAPI application for VoC-Insight v4.4 Research Demo Web App."""
 
 from __future__ import annotations
 

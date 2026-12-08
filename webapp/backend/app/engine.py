@@ -1,4 +1,4 @@
-"""Inference engine for VoC-Insight v4.1 (True ABSA 5x4, Linear SHAP, Dirty Excel pipeline)."""
+"""Inference engine for VoC-Insight v4.4 (True ABSA 5x4, Linear SHAP, Dirty Excel pipeline)."""
 
 from __future__ import annotations
 
