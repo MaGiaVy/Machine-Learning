@@ -182,14 +182,39 @@ def derive_overall_sentiment(absa_mat) -> np.ndarray:
     return np.where(has_neg, 0, np.where(has_neu, 1, np.where(has_pos, 2, 1)))
 
 
+METRIC_SCHEMA_VERSION = 2
+
+# Metric canonical của schema v2. Các key legacy ở cuối dict được giữ để không vỡ
+# webapp/notebook/báo cáo cũ, nhưng KHÔNG dùng làm KPI hay gate chọn mô hình.
+PRIMARY_METRIC = 'mean_4cls_macro_f1'
+DEPRECATED_METRICS = [
+    'absa_macro_f1',                      # tên cũ của mean_aspect_polarity_micro_f1 (không phải macro 15 nhãn)
+    'absa_micro_f1',                      # alias cũ của aspect_polarity_micro_f1
+    'polarity_given_detected_macro_f1',   # mask giao (yt>0)&(yp>0) -> lạm phát, xem polarity_gold_detected_*
+]
+
+
 def compute_absa_metrics(y_true_5x4, y_pred_5x4) -> dict:
-    """Tính đầy đủ bộ metric ABSA 5x4: E2E Micro/Macro, 4-class Macro, Polarity-given-detected và Baselines."""
+    """Tính bộ metric ABSA 5x4 theo schema v2 (trả số chưa làm tròn; round khi serialize).
+
+    Primary: ``mean_4cls_macro_f1`` = trung bình macro-F1 4 lớp trên 5 khía cạnh.
+
+    Lưu ý về 2 metric dễ đọc sai:
+    - ``mean_aspect_polarity_micro_f1`` (tên cũ ``absa_macro_f1``): micro-F1 trên 3 nhãn
+      polarity với ``None`` làm nền, tính riêng từng khía cạnh rồi lấy trung bình.
+      Đây KHÔNG phải macro-F1 trên 15 nhãn aspect–polarity.
+    - ``polarity_given_detected_macro_f1`` (legacy): chỉ chấm trên giao ``(yt>0)&(yp>0)``
+      nên bỏ qua cả false negative lẫn false positive; dùng
+      ``polarity_gold_detected_macro_f1`` thay thế.
+    """
     yt = np.asarray(y_true_5x4, dtype=int)
     yp = np.asarray(y_pred_5x4, dtype=int)
     n, k = yt.shape
 
     tp_all = fp_all = fn_all = 0
-    aspect_e2e_f1, per_4cls_f1, maj_4cls_f1, all1_pres_f1 = [], [], [], []
+    aspect_pol_micro_f1, per_4cls_f1, maj_4cls_f1, all1_pres_f1 = [], [], [], []
+    per_aspect_pol_macro = []
+    per_neg_f1, per_neu_f1, per_pos_f1 = [], [], []
     for j in range(k):
         yt_j, yp_j = yt[:, j], yp[:, j]
         tp = int(((yt_j == yp_j) & (yt_j > 0)).sum())
@@ -198,25 +223,63 @@ def compute_absa_metrics(y_true_5x4, y_pred_5x4) -> dict:
         tp_all += tp
         fp_all += fp
         fn_all += fn
-        aspect_e2e_f1.append(2 * tp / max(2 * tp + fp + fn, 1))
+        aspect_pol_micro_f1.append(2 * tp / max(2 * tp + fp + fn, 1))
+        per_aspect_pol_macro.append(float(f1_score(yt_j, yp_j, labels=[1, 2, 3], average='macro', zero_division=0)))
         per_4cls_f1.append(float(f1_score(yt_j, yp_j, labels=[0, 1, 2, 3], average='macro', zero_division=0)))
+        for cls, bucket in ((1, per_neg_f1), (2, per_neu_f1), (3, per_pos_f1)):
+            bucket.append(float(f1_score(yt_j, yp_j, labels=[cls], average='macro', zero_division=0)))
         maj_cls = int(np.bincount(yt_j, minlength=4).argmax())
         maj_4cls_f1.append(float(f1_score(yt_j, np.full(n, maj_cls), labels=[0, 1, 2, 3], average='macro', zero_division=0)))
         all1_pres_f1.append(float(f1_score((yt_j > 0).astype(int), np.ones(n, dtype=int), zero_division=0)))
 
-    det_mask = (yt > 0) & (yp > 0)
-    pol_det_f1 = (
+    gold_det = yt > 0
+    pred_det = yp > 0
+    pol_gold_pooled = (
+        float(f1_score(yt[gold_det], yp[gold_det], labels=[1, 2, 3], average='macro', zero_division=0))
+        if gold_det.any() else 0.0
+    )
+    pol_pred_pooled = (
+        float(f1_score(yt[pred_det], yp[pred_det], labels=[1, 2, 3], average='macro', zero_division=0))
+        if pred_det.any() else 0.0
+    )
+    pol_gold_per_aspect = []
+    for j in range(k):
+        m = gold_det[:, j]
+        pol_gold_per_aspect.append(
+            float(f1_score(yt[m, j], yp[m, j], labels=[1, 2, 3], average='macro', zero_division=0))
+            if m.any() else 0.0
+        )
+
+    det_mask = gold_det & pred_det
+    pol_det_legacy = (
         float(f1_score(yt[det_mask], yp[det_mask], labels=[1, 2, 3], average='macro', zero_division=0))
         if det_mask.any() else 0.0
     )
+
+    micro = float(2 * tp_all / max(2 * tp_all + fp_all + fn_all, 1))
     return {
-        'absa_micro_f1': round(2 * tp_all / max(2 * tp_all + fp_all + fn_all, 1), 4),
-        'absa_macro_f1': round(float(np.mean(aspect_e2e_f1)), 4),
-        'mean_4cls_macro_f1': round(float(np.mean(per_4cls_f1)), 4),
-        'per_aspect_4cls_f1': [round(x, 4) for x in per_4cls_f1],
-        'polarity_given_detected_macro_f1': round(pol_det_f1, 4),
-        'majority_4cls_macro_f1': round(float(np.mean(maj_4cls_f1)), 4),
-        'all1_presence_macro_f1': round(float(np.mean(all1_pres_f1)), 4),
+        'metric_schema_version': METRIC_SCHEMA_VERSION,
+        # --- canonical (schema v2) ---
+        'mean_4cls_macro_f1': float(np.mean(per_4cls_f1)),
+        'aspect_polarity_micro_f1': micro,
+        'mean_aspect_polarity_micro_f1': float(np.mean(aspect_pol_micro_f1)),
+        'aspect_polarity_macro_f1': float(np.mean(per_aspect_pol_macro)),
+        'mean_aspect_negative_f1': float(np.mean(per_neg_f1)),
+        'mean_aspect_neutral_f1': float(np.mean(per_neu_f1)),
+        'mean_aspect_positive_f1': float(np.mean(per_pos_f1)),
+        'review_exact_match': float((yt == yp).all(axis=1).mean()),
+        'per_cell_accuracy': float((yt == yp).mean()),
+        'polarity_gold_detected_macro_f1': pol_gold_pooled,
+        'polarity_gold_detected_mean_aspect_f1': float(np.mean(pol_gold_per_aspect)),
+        'polarity_pred_detected_macro_f1': pol_pred_pooled,
+        'detection_coverage': float(pred_det.mean()),
+        'per_aspect_4cls_f1': per_4cls_f1,
+        # --- legacy (deprecated, giữ để so sánh/tương thích) ---
+        'absa_micro_f1': micro,
+        'absa_macro_f1': float(np.mean(aspect_pol_micro_f1)),
+        'polarity_given_detected_macro_f1': pol_det_legacy,
+        'majority_4cls_macro_f1': float(np.mean(maj_4cls_f1)),
+        'all1_presence_macro_f1': float(np.mean(all1_pres_f1)),
     }
 
 
@@ -224,7 +287,7 @@ def compute_paired_bootstrap_ci(
     y_true_5x4,
     y_pred_a,
     y_pred_b,
-    metric_key: str = 'absa_macro_f1',
+    metric_key: str = PRIMARY_METRIC,
     n_boot: int = 1000,
     seed: int = 42,
 ) -> dict:

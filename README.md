@@ -6,15 +6,31 @@ Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** chuẩn môn **Máy
 
 | Chỉ số (Test `N=2,224`) | TF-IDF Baseline (`LogisticRegression`) | `v4.3` (6-view cũ) | **`v4.4 ⚡ Nhanh`** (7-view PhoBERT) | **`v4.4 🎯 Chính xác`** (8-view PhoBERT + BGE-M3) |
 |---|---:|---:|---:|---:|
-| **ABSA Macro F1 (Chính)** | `0.7461` | `0.7748` | **`0.7914`** *(+0.0166 vs v4.3)* | **`0.7942`** *(+0.0480 vs Baseline; 95% CI `[+0.0387, +0.0571]` · +0.0193 vs v4.3; CI `[+0.0125, +0.0257]`)* |
-| **ABSA Micro F1** | `0.7461` | `0.7776` | `0.7924` | **`0.7956`** |
-| **Mean 4-class Macro F1** | `0.6947` | `0.7097` | **`0.7286`** | **`0.7316`** *(vượt cả Baseline & v4.3 trên 5/5 khía cạnh)* |
-| **Polarity-given-Detected Macro F1** | `0.7732` | `0.7752` | **`0.7935`** | **`0.7930`** |
+| **Polarity Micro-F1 trung bình theo khía cạnh** (tên cũ "ABSA Macro F1"; **không phải** macro 15 nhãn) | `0.7461` | `0.7748` | **`0.7914`** *(+0.0166 vs v4.3)* | **`0.7942`** *(+0.0480 vs Baseline; 95% CI `[+0.0387, +0.0571]` · +0.0193 vs v4.3; CI `[+0.0125, +0.0257]`)* |
+| **Polarity Micro-F1 gộp 15 nhãn** | `0.7461` | `0.7776` | `0.7924` | **`0.7956`** |
+| **Mean 4-class Macro F1 (PRIMARY)** | `0.6947` | `0.7097` | **`0.7286`** | **`0.7316`** *(vượt cả Baseline & v4.3 trên 5/5 khía cạnh)* |
+| **Polarity-given-Detected Macro F1** (legacy — thiên lệch, xem bên dưới) | `0.7732` | `0.7752` | **`0.7935`** | **`0.7930`** |
 | **Tập xung đột (`has_conflict`, `n=286`)** | `0.6263` | `0.6506` | — | **`0.6733`** *(+0.0470 vs Baseline)* |
 | **Tập xung đột có Negative (`n=141`)** | `0.5908` | `0.6259` | — | **`0.6526`** *(+0.0618 vs Baseline)* |
 | **Khiếu nại ngầm mức Cao (4–5★)** | `0.6467` | `0.6957` | **`0.7032`** *(Macro `0.7257`)* | **`0.6902`** *(Macro `0.7098`)* |
 | **Exact-match cấp review (cả 5/5 đúng)** | — | `0.4348` | **`0.4541`** | **`0.4649`** *(53.51% câu sai ≥1 khía cạnh)* |
 | **Tốc độ CPU & RAM (25 dòng mẫu)** | ~3 ms/dòng | `118.2 ms/dòng` | **`180.9 ms/dòng`** (`1,033 MB` RAM) | **`789.5 ms/dòng`** (`1,811 MB` RAM, lazy-load, Excel `≤300` dòng) |
+
+### Cách đọc metric (schema v2)
+
+`0.7942` là **polarity micro-F1 trung bình theo 5 khía cạnh**, không phải macro-F1 trên 15 nhãn. Bảng dưới là các metric canonical của `v4.4 🎯 Chính xác` (test `N=2.224`):
+
+| Metric | Số | Nghĩa |
+|---|---:|---|
+| **Mean 4-class Macro F1 (PRIMARY)** | **`0.7316`** | Macro đủ 4 lớp `None/Neg/Neu/Pos` từng khía cạnh, rồi trung bình 5 khía cạnh |
+| Exact-match cấp review | `0.4649` | Cả 5/5 khía cạnh đúng (53,51% review còn sai ≥1 khía cạnh) |
+| Per-cell accuracy | `0.8480` | 84,80% số ô aspect–polarity đúng |
+| F1 Negative (trung bình khía cạnh) | `0.7597` | KPI bắt khiếu nại |
+| F1 Neutral | `0.4206` | Điểm yếu nhất |
+| F1 Positive | `0.8623` | Lớp mạnh nhất |
+| Macro F1 trên 15 nhãn aspect–polarity | `0.6809` | Chuẩn ABSA học thuật (mỗi nhãn quyền bằng nhau) |
+| Polarity macro, gold-detected (đúng) | `0.7586` | Chỉ chấm ô gold có khía cạnh; dự đoán `None` bị tính là sai |
+| Polarity-given-detected (legacy) | `0.7930` | **Không dùng làm KPI**: chỉ chấm trên giao `(yt>0)&(yp>0)`, bỏ qua cả false negative lẫn false positive |
 
 - **Hệ thống Gate mù trên `df_val` (`n=560`, ngưỡng giữ `Δ ≥ +0.003`):**
   - `G0` (`v4.3 orig` 6-view): `0.7847` (khớp gốc).
@@ -62,7 +78,7 @@ Kiến trúc **Clause-Aware Frozen Encoders + Classical ML Stacking (`v4.4`)** �
 
 ## Hạn chế đã biết
 
-- **Neutral yếu:** F1 Neutral còn thấp theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống `0.7316` (đã tăng `+0.0219` so với v4.3). Với bài toán khiếu nại, chỉ số chính là F1 Negative và ABSA Macro F1 (`0.7942`).
+- **Neutral yếu:** F1 Neutral còn thấp theo khía cạnh (test chỉ có 78–147 mẫu Neutral/khía cạnh, trừ PRICE_SER 344), kéo `mean_4cls_macro_f1` xuống `0.7316` (đã tăng `+0.0219` so với v4.3). Với bài toán khiếu nại, KPI nghiệp vụ là F1 Negative (`0.7597`); primary học thuật là Mean 4-class Macro F1 (`0.7316`).
 - **100% Encoder đóng băng theo phạm vi môn Máy học:** `vinai/phobert-base-v2` và `BAAI/bge-m3` chỉ trích xuất đặc trưng cố định (`requires_grad=False`) để giữ đúng bản chất phân loại bằng thuật toán Máy học cổ điển; chế độ 🎯 Chính xác cần thêm ~2.3 GB dung lượng cache/RAM cho `BAAI/bge-m3` nên mặc định Web App chạy ⚡ Nhanh (`0.7914`, 180.9 ms/dòng) và lazy-load 🎯 Chính xác khi người dùng chọn.
 - **Thí nghiệm âm tính G1 (`cleanlab` review 300 dòng):** sửa 167 dòng / 213 ô nhãn trên train giúp `BATTERY` tăng `+0.0040` nhưng tổng Val ABSA giảm `-0.0040` do lệch chuẩn gán nhãn với tập `val/test` giữ nguyên nhãn gốc UIT-ViSFD; đã loại tự động qua Gate G1.
 - **Một seed huấn luyện (42):** Paired Bootstrap CI (`[+0.0387, +0.0571]` vs Baseline; `[+0.0125, +0.0257]` vs v4.3) phản ánh dao động mẫu test, không phản ánh dao động huấn luyện. Cả 2 khoảng tin cậy đều nằm hoàn toàn phía trên `0`.

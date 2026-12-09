@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.labels import review_exact_match
+from src.labels import ABSA_COLS, parse_visfd_labels, review_exact_match
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,15 +21,33 @@ def test_gitignore_blocks_heavy_artifacts():
         assert pat in text, f'.gitignore thiếu {pat}'
 
 
-def test_train_clean_fingerprint_and_split_sizes():
+def _content_fingerprint(df: pd.DataFrame) -> str:
+    """Hash index + text sạch + 5 nhãn ABSA; đổi text/nhãn là fingerprint đổi."""
+    payload = df[['index', 'sentence_clean'] + ABSA_COLS].sort_values('index')
+    return hashlib.sha256(pd.util.hash_pandas_object(payload, index=False).values.tobytes()).hexdigest()[:16]
+
+
+def test_split_fingerprints_and_sizes():
     proc = ROOT / 'data' / 'processed'
-    tr = pd.read_csv(proc / 'train_clean.csv')
-    dv = pd.read_csv(proc / 'dev_clean.csv')
-    te = pd.read_csv(proc / 'test_clean.csv')
+    tr = pd.read_csv(proc / 'train_clean.csv', keep_default_na=False)
+    dv = pd.read_csv(proc / 'dev_clean.csv', keep_default_na=False)
+    te = pd.read_csv(proc / 'test_clean.csv', keep_default_na=False)
     assert (len(tr), len(dv), len(te)) == (7762, 1110, 2224)
-    fp = hashlib.sha256(','.join(map(str, sorted(tr['index']))).encode()).hexdigest()[:16]
-    assert fp == 'ad1b0833a88851e2'
+    assert _content_fingerprint(tr) == '69535da29d81075c'
+    assert _content_fingerprint(te) == '5426f52e8ad1d999'
     assert not (set(dv['sentence_clean']) & set(te['sentence_clean']))
+
+
+def test_test_clean_labels_match_raw_official_split():
+    """Nhãn test phải bằng đúng nhãn parse từ raw Test.csv, không được sửa tay."""
+    raw = pd.read_csv(ROOT / 'data' / 'raw' / 'Test.csv', keep_default_na=False)
+    te = pd.read_csv(ROOT / 'data' / 'processed' / 'test_clean.csv', keep_default_na=False)
+    assert (raw['index'].to_numpy() == te['index'].to_numpy()).all()
+    parsed = np.array([
+        parse_visfd_labels(lbl, cmt)['absa']
+        for lbl, cmt in zip(raw['label'], raw['comment'])
+    ])
+    assert np.array_equal(parsed, te[ABSA_COLS].to_numpy())
 
 
 def test_needs_review_rate_matches_budget_and_metadata():

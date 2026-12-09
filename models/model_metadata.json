@@ -64,7 +64,8 @@
       "diff_ci95": [
         0.0387,
         0.0571
-      ]
+      ],
+      "metric_role": "legacy_alias"
     },
     "paired_bootstrap_ci_vs_v43": {
       "metric": "absa_macro_f1",
@@ -83,7 +84,8 @@
       "diff_ci95": [
         0.0125,
         0.0257
-      ]
+      ],
+      "metric_role": "legacy_alias"
     },
     "silent_complaint_dist_test": {
       "Không": 989,
@@ -100,7 +102,19 @@
       "PRICE_SER": 0.0137,
       "DESIGN_GEN": 0.0094
     },
-    "review_exact_match": 0.4649
+    "review_exact_match": 0.4649,
+    "metric_schema_version": 2,
+    "aspect_polarity_micro_f1": 0.7956,
+    "mean_aspect_polarity_micro_f1": 0.7942,
+    "mean_aspect_negative_f1": 0.7597,
+    "mean_aspect_neutral_f1": 0.4206,
+    "mean_aspect_positive_f1": 0.8623,
+    "per_cell_accuracy": 0.848,
+    "polarity_gold_detected_macro_f1": 0.7586,
+    "polarity_gold_detected_mean_aspect_f1": 0.7149,
+    "polarity_pred_detected_macro_f1": 0.7557,
+    "detection_coverage": 0.5343,
+    "aspect_polarity_macro_f1": 0.6809
   },
   "modes": {
     "fast": {
@@ -376,7 +390,20 @@
     "majority_4cls_macro_f1": 0.1693,
     "all1_presence_macro_f1": 0.6789,
     "family": "LogisticRegression",
-    "silent_complaint_high_f1": 0.6467
+    "silent_complaint_high_f1": 0.6467,
+    "metric_schema_version": 2,
+    "aspect_polarity_micro_f1": 0.7461,
+    "mean_aspect_polarity_micro_f1": 0.7461,
+    "mean_aspect_negative_f1": 0.7122,
+    "mean_aspect_neutral_f1": 0.4095,
+    "mean_aspect_positive_f1": 0.8129,
+    "review_exact_match": 0.3701,
+    "per_cell_accuracy": 0.8068,
+    "polarity_gold_detected_macro_f1": 0.7212,
+    "polarity_gold_detected_mean_aspect_f1": 0.684,
+    "polarity_pred_detected_macro_f1": 0.7281,
+    "detection_coverage": 0.5174,
+    "aspect_polarity_macro_f1": 0.6449
   },
   "ml_tournament_val": [
     {
@@ -496,5 +523,21 @@
       "val_pol_det_f1": 0.748,
       "train_absa_macro_f1": null
     }
-  ]
+  ],
+  "metric_schema_version": 2,
+  "metric_schema": {
+    "version": 2,
+    "primary": "mean_4cls_macro_f1",
+    "deprecated": [
+      "absa_macro_f1",
+      "absa_micro_f1",
+      "polarity_given_detected_macro_f1"
+    ],
+    "notes": [
+      "mean_4cls_macro_f1 = trung bình macro-F1 4 lớp (None/Neg/Neu/Pos) trên 5 khía cạnh.",
+      "absa_macro_f1 (legacy) = micro-F1 polarity trung bình theo khía cạnh, KHÔNG phải macro 15 nhãn.",
+      "polarity_given_detected_macro_f1 (legacy) chỉ chấm trên giao (yt>0)&(yp>0) nên bị lạm phát.",
+      "Dùng polarity_gold_detected_macro_f1 thay cho polarity_given_detected_macro_f1."
+    ]
+  }
 }

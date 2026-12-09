@@ -226,7 +226,8 @@ def test_insights_and_figures(client: TestClient):
     data = res.json()
 
     assert len(data["clusters"]) == 5
-    assert data["metadata"]["phobert_absa_v4"]["absa_macro_f1"] > 0.76
+    assert data["metadata"]["phobert_absa_v4"]["mean_4cls_macro_f1"] > 0.70
+    assert data["metadata"]["phobert_absa_v4"]["mean_aspect_negative_f1"] > 0.74
     assert "Frozen" in data["metadata"]["phobert_absa_v4"]["backbone"]
     assert len(data["figures"]) == 5
     assert any(f["filename"] == "shap_top_negative_words.png" for f in data["figures"])
