@@ -32,6 +32,16 @@ Dự án **True Aspect-Based Sentiment Analysis (`5 × 4`)** chuẩn môn **Máy
 | Polarity macro, gold-detected (đúng) | `0.7586` | Chỉ chấm ô gold có khía cạnh; dự đoán `None` bị tính là sai |
 | Polarity-given-detected (legacy) | `0.7930` | **Không dùng làm KPI**: chỉ chấm trên giao `(yt>0)&(yp>0)`, bỏ qua cả false negative lẫn false positive |
 
+**Tái lập toàn bộ bảng số bằng một lệnh:**
+
+```bash
+python scripts/evaluate.py --gold data/processed/test_clean.csv \
+  --pred baseline=data/processed/test_pred_baseline.csv \
+  --pred v43=data/processed/test_pred_phobert_v43.csv \
+  --pred v44=data/processed/test_pred_phobert.csv \
+  --out reports/metrics_test_v44.json --per-aspect
+```
+
 - **Hệ thống Gate mù trên `df_val` (`n=560`, ngưỡng giữ `Δ ≥ +0.003`):**
   - `G0` (`v4.3 orig` 6-view): `0.7847` (khớp gốc).
   - `G1` (`cleanlab` review 300 dòng, sửa 167 dòng / 213 ô): `0.7807` (`Δ = -0.0040`, **loại** do lệch chuẩn gán nhãn so với `val/test` giữ nhãn gốc UIT-ViSFD; giữ làm đối chứng âm tính).

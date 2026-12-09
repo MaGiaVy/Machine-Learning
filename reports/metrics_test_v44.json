@@ -1,0 +1,619 @@
+{
+  "schema_version": 2,
+  "primary": "mean_4cls_macro_f1",
+  "deprecated": [
+    "absa_macro_f1",
+    "absa_micro_f1",
+    "polarity_given_detected_macro_f1"
+  ],
+  "n": 2224,
+  "models": {
+    "baseline": {
+      "metric_schema_version": 2,
+      "mean_4cls_macro_f1": 0.6947,
+      "aspect_polarity_micro_f1": 0.7461,
+      "mean_aspect_polarity_micro_f1": 0.7461,
+      "aspect_polarity_macro_f1": 0.6449,
+      "mean_aspect_negative_f1": 0.7122,
+      "mean_aspect_neutral_f1": 0.4095,
+      "mean_aspect_positive_f1": 0.8129,
+      "review_exact_match": 0.3701,
+      "per_cell_accuracy": 0.8068,
+      "polarity_gold_detected_macro_f1": 0.7212,
+      "polarity_gold_detected_mean_aspect_f1": 0.684,
+      "polarity_pred_detected_macro_f1": 0.7281,
+      "detection_coverage": 0.5174,
+      "per_aspect_4cls_f1": [
+        0.654,
+        0.726,
+        0.7262,
+        0.7464,
+        0.6207
+      ],
+      "absa_micro_f1": 0.7461,
+      "absa_macro_f1": 0.7461,
+      "polarity_given_detected_macro_f1": 0.7732,
+      "majority_4cls_macro_f1": 0.1693,
+      "all1_presence_macro_f1": 0.6789
+    },
+    "v43": {
+      "metric_schema_version": 2,
+      "mean_4cls_macro_f1": 0.7097,
+      "aspect_polarity_micro_f1": 0.7776,
+      "mean_aspect_polarity_micro_f1": 0.7748,
+      "aspect_polarity_macro_f1": 0.6544,
+      "mean_aspect_negative_f1": 0.7415,
+      "mean_aspect_neutral_f1": 0.3809,
+      "mean_aspect_positive_f1": 0.8407,
+      "review_exact_match": 0.4348,
+      "per_cell_accuracy": 0.8353,
+      "polarity_gold_detected_macro_f1": 0.7387,
+      "polarity_gold_detected_mean_aspect_f1": 0.6887,
+      "polarity_pred_detected_macro_f1": 0.7371,
+      "detection_coverage": 0.5331,
+      "per_aspect_4cls_f1": [
+        0.6913,
+        0.7352,
+        0.7292,
+        0.7677,
+        0.625
+      ],
+      "absa_micro_f1": 0.7776,
+      "absa_macro_f1": 0.7748,
+      "polarity_given_detected_macro_f1": 0.7752,
+      "majority_4cls_macro_f1": 0.1693,
+      "all1_presence_macro_f1": 0.6789
+    },
+    "v44": {
+      "metric_schema_version": 2,
+      "mean_4cls_macro_f1": 0.7316,
+      "aspect_polarity_micro_f1": 0.7956,
+      "mean_aspect_polarity_micro_f1": 0.7942,
+      "aspect_polarity_macro_f1": 0.6809,
+      "mean_aspect_negative_f1": 0.7597,
+      "mean_aspect_neutral_f1": 0.4206,
+      "mean_aspect_positive_f1": 0.8623,
+      "review_exact_match": 0.4649,
+      "per_cell_accuracy": 0.848,
+      "polarity_gold_detected_macro_f1": 0.7586,
+      "polarity_gold_detected_mean_aspect_f1": 0.7149,
+      "polarity_pred_detected_macro_f1": 0.7557,
+      "detection_coverage": 0.5343,
+      "per_aspect_4cls_f1": [
+        0.7158,
+        0.7506,
+        0.7719,
+        0.7816,
+        0.6383
+      ],
+      "absa_micro_f1": 0.7956,
+      "absa_macro_f1": 0.7942,
+      "polarity_given_detected_macro_f1": 0.793,
+      "majority_4cls_macro_f1": 0.1693,
+      "all1_presence_macro_f1": 0.6789
+    }
+  },
+  "per_aspect_4cls_f1": {
+    "baseline": [
+      0.654,
+      0.726,
+      0.7262,
+      0.7464,
+      0.6207
+    ],
+    "v43": [
+      0.6913,
+      0.7352,
+      0.7292,
+      0.7677,
+      0.625
+    ],
+    "v44": [
+      0.7158,
+      0.7506,
+      0.7719,
+      0.7816,
+      0.6383
+    ]
+  },
+  "bootstrap": {
+    "n_boot": 1000,
+    "seed": 42,
+    "reference": "baseline",
+    "models": {
+      "baseline": {
+        "mean_4cls_macro_f1": {
+          "mean": 0.6943,
+          "ci95": [
+            0.6832,
+            0.7049
+          ]
+        },
+        "aspect_polarity_micro_f1": {
+          "mean": 0.746,
+          "ci95": [
+            0.7351,
+            0.7568
+          ]
+        },
+        "mean_aspect_polarity_micro_f1": {
+          "mean": 0.7461,
+          "ci95": [
+            0.7349,
+            0.7571
+          ]
+        },
+        "aspect_polarity_macro_f1": {
+          "mean": 0.6445,
+          "ci95": [
+            0.6306,
+            0.6576
+          ]
+        },
+        "mean_aspect_negative_f1": {
+          "mean": 0.7119,
+          "ci95": [
+            0.6939,
+            0.729
+          ]
+        },
+        "mean_aspect_neutral_f1": {
+          "mean": 0.4088,
+          "ci95": [
+            0.3745,
+            0.4399
+          ]
+        },
+        "mean_aspect_positive_f1": {
+          "mean": 0.8128,
+          "ci95": [
+            0.8,
+            0.8256
+          ]
+        },
+        "review_exact_match": {
+          "mean": 0.3699,
+          "ci95": [
+            0.3512,
+            0.3903
+          ]
+        },
+        "per_cell_accuracy": {
+          "mean": 0.8068,
+          "ci95": [
+            0.7988,
+            0.8143
+          ]
+        },
+        "polarity_gold_detected_macro_f1": {
+          "mean": 0.721,
+          "ci95": [
+            0.7074,
+            0.7342
+          ]
+        },
+        "polarity_gold_detected_mean_aspect_f1": {
+          "mean": 0.6835,
+          "ci95": [
+            0.6684,
+            0.697
+          ]
+        },
+        "polarity_pred_detected_macro_f1": {
+          "mean": 0.7281,
+          "ci95": [
+            0.7144,
+            0.741
+          ]
+        },
+        "detection_coverage": {
+          "mean": 0.5174,
+          "ci95": [
+            0.5077,
+            0.5278
+          ]
+        }
+      },
+      "v43": {
+        "mean_4cls_macro_f1": {
+          "mean": 0.7094,
+          "ci95": [
+            0.6986,
+            0.7208
+          ]
+        },
+        "aspect_polarity_micro_f1": {
+          "mean": 0.7776,
+          "ci95": [
+            0.7671,
+            0.7881
+          ]
+        },
+        "mean_aspect_polarity_micro_f1": {
+          "mean": 0.7748,
+          "ci95": [
+            0.7642,
+            0.7859
+          ]
+        },
+        "aspect_polarity_macro_f1": {
+          "mean": 0.6542,
+          "ci95": [
+            0.6402,
+            0.6681
+          ]
+        },
+        "mean_aspect_negative_f1": {
+          "mean": 0.7414,
+          "ci95": [
+            0.7236,
+            0.7576
+          ]
+        },
+        "mean_aspect_neutral_f1": {
+          "mean": 0.3806,
+          "ci95": [
+            0.3444,
+            0.4162
+          ]
+        },
+        "mean_aspect_positive_f1": {
+          "mean": 0.8405,
+          "ci95": [
+            0.8291,
+            0.8519
+          ]
+        },
+        "review_exact_match": {
+          "mean": 0.4347,
+          "ci95": [
+            0.4137,
+            0.4564
+          ]
+        },
+        "per_cell_accuracy": {
+          "mean": 0.8353,
+          "ci95": [
+            0.8276,
+            0.8427
+          ]
+        },
+        "polarity_gold_detected_macro_f1": {
+          "mean": 0.7386,
+          "ci95": [
+            0.7254,
+            0.7529
+          ]
+        },
+        "polarity_gold_detected_mean_aspect_f1": {
+          "mean": 0.6884,
+          "ci95": [
+            0.6741,
+            0.7022
+          ]
+        },
+        "polarity_pred_detected_macro_f1": {
+          "mean": 0.7371,
+          "ci95": [
+            0.7239,
+            0.7513
+          ]
+        },
+        "detection_coverage": {
+          "mean": 0.5331,
+          "ci95": [
+            0.5232,
+            0.5442
+          ]
+        }
+      },
+      "v44": {
+        "mean_4cls_macro_f1": {
+          "mean": 0.7313,
+          "ci95": [
+            0.7199,
+            0.7432
+          ]
+        },
+        "aspect_polarity_micro_f1": {
+          "mean": 0.7955,
+          "ci95": [
+            0.7851,
+            0.8059
+          ]
+        },
+        "mean_aspect_polarity_micro_f1": {
+          "mean": 0.7941,
+          "ci95": [
+            0.7833,
+            0.8049
+          ]
+        },
+        "aspect_polarity_macro_f1": {
+          "mean": 0.6806,
+          "ci95": [
+            0.6657,
+            0.6958
+          ]
+        },
+        "mean_aspect_negative_f1": {
+          "mean": 0.7594,
+          "ci95": [
+            0.7435,
+            0.775
+          ]
+        },
+        "mean_aspect_neutral_f1": {
+          "mean": 0.4202,
+          "ci95": [
+            0.3862,
+            0.4557
+          ]
+        },
+        "mean_aspect_positive_f1": {
+          "mean": 0.8621,
+          "ci95": [
+            0.852,
+            0.8725
+          ]
+        },
+        "review_exact_match": {
+          "mean": 0.4648,
+          "ci95": [
+            0.4438,
+            0.4852
+          ]
+        },
+        "per_cell_accuracy": {
+          "mean": 0.8479,
+          "ci95": [
+            0.8407,
+            0.8552
+          ]
+        },
+        "polarity_gold_detected_macro_f1": {
+          "mean": 0.7584,
+          "ci95": [
+            0.7452,
+            0.772
+          ]
+        },
+        "polarity_gold_detected_mean_aspect_f1": {
+          "mean": 0.7146,
+          "ci95": [
+            0.6992,
+            0.7304
+          ]
+        },
+        "polarity_pred_detected_macro_f1": {
+          "mean": 0.7557,
+          "ci95": [
+            0.7418,
+            0.7691
+          ]
+        },
+        "detection_coverage": {
+          "mean": 0.5343,
+          "ci95": [
+            0.5243,
+            0.5448
+          ]
+        }
+      }
+    },
+    "diff_vs_reference": {
+      "v43": {
+        "mean_4cls_macro_f1": {
+          "diff": 0.0151,
+          "ci95": [
+            0.0047,
+            0.0257
+          ],
+          "better": true
+        },
+        "aspect_polarity_micro_f1": {
+          "diff": 0.0316,
+          "ci95": [
+            0.0234,
+            0.0394
+          ],
+          "better": true
+        },
+        "mean_aspect_polarity_micro_f1": {
+          "diff": 0.0287,
+          "ci95": [
+            0.0201,
+            0.0368
+          ],
+          "better": true
+        },
+        "aspect_polarity_macro_f1": {
+          "diff": 0.0097,
+          "ci95": [
+            -0.0041,
+            0.023
+          ],
+          "better": true
+        },
+        "mean_aspect_negative_f1": {
+          "diff": 0.0295,
+          "ci95": [
+            0.0156,
+            0.0432
+          ],
+          "better": true
+        },
+        "mean_aspect_neutral_f1": {
+          "diff": -0.0282,
+          "ci95": [
+            -0.0615,
+            0.0031
+          ],
+          "better": false
+        },
+        "mean_aspect_positive_f1": {
+          "diff": 0.0277,
+          "ci95": [
+            0.0188,
+            0.0372
+          ],
+          "better": true
+        },
+        "review_exact_match": {
+          "diff": 0.0648,
+          "ci95": [
+            0.0472,
+            0.0832
+          ],
+          "better": true
+        },
+        "per_cell_accuracy": {
+          "diff": 0.0285,
+          "ci95": [
+            0.0226,
+            0.0344
+          ],
+          "better": true
+        },
+        "polarity_gold_detected_macro_f1": {
+          "diff": 0.0176,
+          "ci95": [
+            0.0058,
+            0.0285
+          ],
+          "better": true
+        },
+        "polarity_gold_detected_mean_aspect_f1": {
+          "diff": 0.0048,
+          "ci95": [
+            -0.0093,
+            0.0179
+          ],
+          "better": true
+        },
+        "polarity_pred_detected_macro_f1": {
+          "diff": 0.009,
+          "ci95": [
+            -0.0024,
+            0.0198
+          ],
+          "better": true
+        },
+        "detection_coverage": {
+          "diff": 0.0157,
+          "ci95": [
+            0.0107,
+            0.0207
+          ],
+          "better": true
+        }
+      },
+      "v44": {
+        "mean_4cls_macro_f1": {
+          "diff": 0.037,
+          "ci95": [
+            0.0256,
+            0.0484
+          ],
+          "better": true
+        },
+        "aspect_polarity_micro_f1": {
+          "diff": 0.0495,
+          "ci95": [
+            0.0405,
+            0.0581
+          ],
+          "better": true
+        },
+        "mean_aspect_polarity_micro_f1": {
+          "diff": 0.048,
+          "ci95": [
+            0.0386,
+            0.0571
+          ],
+          "better": true
+        },
+        "aspect_polarity_macro_f1": {
+          "diff": 0.0361,
+          "ci95": [
+            0.0216,
+            0.0501
+          ],
+          "better": true
+        },
+        "mean_aspect_negative_f1": {
+          "diff": 0.0475,
+          "ci95": [
+            0.0327,
+            0.0628
+          ],
+          "better": true
+        },
+        "mean_aspect_neutral_f1": {
+          "diff": 0.0114,
+          "ci95": [
+            -0.0204,
+            0.0447
+          ],
+          "better": true
+        },
+        "mean_aspect_positive_f1": {
+          "diff": 0.0493,
+          "ci95": [
+            0.0389,
+            0.0599
+          ],
+          "better": true
+        },
+        "review_exact_match": {
+          "diff": 0.0949,
+          "ci95": [
+            0.076,
+            0.1138
+          ],
+          "better": true
+        },
+        "per_cell_accuracy": {
+          "diff": 0.0411,
+          "ci95": [
+            0.0347,
+            0.0476
+          ],
+          "better": true
+        },
+        "polarity_gold_detected_macro_f1": {
+          "diff": 0.0374,
+          "ci95": [
+            0.0261,
+            0.0491
+          ],
+          "better": true
+        },
+        "polarity_gold_detected_mean_aspect_f1": {
+          "diff": 0.0311,
+          "ci95": [
+            0.0167,
+            0.0454
+          ],
+          "better": true
+        },
+        "polarity_pred_detected_macro_f1": {
+          "diff": 0.0277,
+          "ci95": [
+            0.0163,
+            0.0396
+          ],
+          "better": true
+        },
+        "detection_coverage": {
+          "diff": 0.0169,
+          "ci95": [
+            0.0114,
+            0.0225
+          ],
+          "better": true
+        }
+      }
+    }
+  }
+}
