@@ -65,8 +65,19 @@ def main() -> int:
     lines = [
         '# Audit bất đồng nhãn — `df_val`',
         '',
-        '> **AI-assisted, chưa được người duyệt.** Chỉ dùng để ước lượng trần lỗi do nhãn thiếu.',
-        '> Không phải metric chính thức; không áp dụng cho test.',
+    ]
+    reviewed = int((audit['annotator'] == 'human-reviewed').sum())
+    if reviewed == len(audit):
+        lines += [
+            f'> **AI đề xuất, tác giả duyệt {reviewed}/{len(audit)} ô (không sửa verdict).**',
+            '> Dùng để ước lượng trần lỗi do nhãn thiếu; không phải metric chính thức, không áp dụng cho test.',
+        ]
+    else:
+        lines += [
+            f'> **AI-assisted, người duyệt {reviewed}/{len(audit)} ô.** Chỉ dùng để ước lượng trần lỗi do nhãn thiếu.',
+            '> Không phải metric chính thức; không áp dụng cho test.',
+        ]
+    lines += [
         '',
         '## 1. Kết quả audit',
         '',
@@ -89,13 +100,22 @@ def main() -> int:
         b, a = float(before[key]), float(after[key])
         lines.append(f'| {label} | {b:.4f} | {a:.4f} | {a - b:+.4f} |')
 
+    design_ok = next((r['model_dung'] for r in rows if r['case'].startswith('DESIGN_GEN')), 0)
+    design_n = next((r['n'] for r in rows if r['case'].startswith('DESIGN_GEN')), 0)
+    price_ok = next((r['model_dung'] for r in rows if r['case'].startswith('PRICE_SER')), 0)
+    price_n = next((r['n'] for r in rows if r['case'].startswith('PRICE_SER')), 0)
+    if reviewed == len(audit):
+        review_line = (f'- {reviewed}/{len(audit)} ô đã được tác giả duyệt; có thể trích: '
+                       '"tác giả rà soát toàn bộ ô bất đồng, AI hỗ trợ đề xuất".')
+    else:
+        review_line = '- Việc cần làm: người duyệt lại các ô trong `reports/audit_disagreements.csv`.'
     lines += [
         '',
         '## 3. Cách dùng',
         '',
-        '- 29/49 ô DESIGN_GEN và 9/13 ô PRICE_SER cho thấy gold nhiều khả năng thiếu/sai nhãn.',
+        f'- {design_ok}/{design_n} ô DESIGN_GEN và {price_ok}/{price_n} ô PRICE_SER cho thấy gold nhiều khả năng thiếu/sai nhãn.',
         '- Con số "sau khi sửa" là **trần**, vì chỉ audit ô model sai; không được trích như metric chính thức.',
-        '- Việc cần làm: người duyệt lại 62 ô trong `reports/audit_disagreements.csv` (đổi `annotator` khi duyệt xong).',
+        review_line,
     ]
 
     out = ROOT / 'reports' / 'audit_summary.md'

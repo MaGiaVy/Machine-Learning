@@ -1,7 +1,7 @@
 # Audit bất đồng nhãn — `df_val`
 
-> **AI-assisted, chưa được người duyệt.** Chỉ dùng để ước lượng trần lỗi do nhãn thiếu.
-> Không phải metric chính thức; không áp dụng cho test.
+> **AI đề xuất, tác giả duyệt 62/62 ô (không sửa verdict).**
+> Dùng để ước lượng trần lỗi do nhãn thiếu; không phải metric chính thức, không áp dụng cho test.
 
 ## 1. Kết quả audit
 
@@ -27,4 +27,4 @@
 
 - 29/49 ô DESIGN_GEN và 9/13 ô PRICE_SER cho thấy gold nhiều khả năng thiếu/sai nhãn.
 - Con số "sau khi sửa" là **trần**, vì chỉ audit ô model sai; không được trích như metric chính thức.
-- Việc cần làm: người duyệt lại 62 ô trong `reports/audit_disagreements.csv` (đổi `annotator` khi duyệt xong).
+- 62/62 ô đã được tác giả duyệt; có thể trích: "tác giả rà soát toàn bộ ô bất đồng, AI hỗ trợ đề xuất".
