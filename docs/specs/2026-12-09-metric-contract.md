@@ -64,14 +64,14 @@ Với `yt`, `yp` là ma trận `(N, 5)` nhận giá trị `0=None, 1=Negative, 2
 | `polarity_given_detected_macro_f1` (legacy) | 0.7930 | 0.7732 |
 | `detection_coverage` | 0.5343 | — |
 
-Paired bootstrap 95% CI cho chênh lệch so với baseline (2.000 lần resample test):
+Paired bootstrap 95% CI cho chênh lệch so với baseline (1.000 lần resample test, seed 42, khớp `reports/metrics_test_v44.json`):
 
 | Metric | Diff | 95% CI |
 |---|---:|---|
-| `mean_4cls_macro_f1` | +0.0369 | `[+0.0256, +0.0483]` |
-| `aspect_polarity_macro_f1` | +0.0359 | `[+0.0216, +0.0501]` |
-| `mean_aspect_negative_f1` | +0.0475 | — |
-| `review_exact_match` | +0.0951 | `[+0.0764, +0.1138]` |
+| `mean_4cls_macro_f1` | +0.0369 | `[+0.0256, +0.0484]` |
+| `aspect_polarity_macro_f1` | +0.0361 | `[+0.0216, +0.0501]` |
+| `mean_aspect_negative_f1` | +0.0475 | `[+0.0327, +0.0628]` |
+| `review_exact_match` | +0.0949 | `[+0.0760, +0.1138]` |
 
 ## 5. Gate cho v4.5 (chạy trên `df_val`, không mở test)
 
